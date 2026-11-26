@@ -1,0 +1,4 @@
+.DS_Store
+# 元画像 (ゲームは assets/ を使う。容量が大きいのでリポジトリには入れない)
+images/
+node_modules/
