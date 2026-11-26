@@ -422,8 +422,6 @@ function deco(ctx, id, cx, bottom, w) {
 // 土台の奥側 (木・岩・台座)。当たり判定なしの飾り
 function drawStageBack(ctx) {
   const W = PLATFORM.w;
-  deco(ctx, 'ki1', -W / 2 - 30, 120, 190);
-  deco(ctx, 'ki3', W / 2 + 30, 120, 180);
   // 浮島 (岩)
   const rock = IMG['deco:isi'];
   if (rock) {
@@ -452,12 +450,10 @@ function drawStageBack(ctx) {
 // 土台の手前側 (草・花)
 function drawStageFront(ctx) {
   const W = PLATFORM.w;
-  deco(ctx, 'kusa', -W / 2 + 10, 92, 120);
-  deco(ctx, 'kusa', W / 2 - 10, 92, 110);
-  deco(ctx, 'hana1', -W / 2 + 70, 100, 62);
-  deco(ctx, 'hana2', -40, 112, 56);
-  deco(ctx, 'hana1', 70, 106, 48);
-  deco(ctx, 'hana2', W / 2 - 80, 98, 60);
+  deco(ctx, 'hana1', -W / 2 + 60, 104, 50);
+  deco(ctx, 'hana2', -60, 112, 46);
+  deco(ctx, 'hana1', 80, 108, 42);
+  deco(ctx, 'hana2', W / 2 - 60, 102, 50);
 }
 
 function roundRect(ctx, x, y, w, h, r) {

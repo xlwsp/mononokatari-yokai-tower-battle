@@ -5,7 +5,7 @@ const M = globalThis.Matter;
 const { Engine, Bodies, Body, Composite, Common, Vertices } = M;
 Common.setDecomp(globalThis.decomp);
 
-export const PLATFORM = { w: 480, h: 40 };      // 上面が y=0
+export const PLATFORM = { w: 580, h: 40 };      // 上面が y=0
 export const FALL_Y = 150;                      // 重心がここより下 = 土台から落ちた
 export const FALL_X = 760;
 export const DEFAULT_SPAWN = -300;              // 吊り下げ位置(重心)の一番低い高さ

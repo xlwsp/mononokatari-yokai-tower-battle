@@ -120,6 +120,7 @@ function startMatch(first, bg) {
     first,
   });
   show('game');
+  $('#result').hidden = true;
   resize();
   $('#heightVal').textContent = '0.0';
   $('#turnLabel').textContent = '…';
