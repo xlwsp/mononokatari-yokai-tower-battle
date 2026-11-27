@@ -2,13 +2,13 @@
 import { loadAll, BG_IDS } from './assets.js';
 import { prepareDefs } from './world.js';
 import { Match, VW } from './game.js';
-import { Net } from './net.js';
+import { Net, normalizeWord } from './net.js';
 import { sfx, unlockAudio, isMuted, setMuted } from './sound.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#game');
 const ctx = canvas.getContext('2d');
-const COLORS = ['#ff5f6d', '#4fb3ff'];
+const COLORS = ['#e8583a', '#5aa9ff'];   // 朱 / 藍
 
 let VH = 1280, scale = 1, dpr = 1;
 let match = null;
@@ -51,8 +51,8 @@ window.addEventListener('resize', resize);
 const ui = {
   onTurn(m) {
     const p = m.players[m.cur];
-    $('#turnLabel').textContent = `${p.name}の ばん`;
-    $('#turnBanner').style.borderColor = p.color;
+    $('#turnLabel').textContent = `${p.name}の番`;
+    document.querySelector('.plaque').style.setProperty('--pc', p.color);
     $('#pieceName').textContent = m.hang ? m.hang.def.name : '';
     $('#nextImg').src = m.nextDef ? m.nextDef.img : '';
     const mine = p.kind === 'human';
@@ -60,10 +60,10 @@ const ui = {
     $('#btnRotR').classList.toggle('disabled', !mine);
     const hint = $('#hint');
     if (mine && m.turn < 2) {
-      hint.textContent = 'ドラッグで うごかして、はなすと おとす';
+      hint.textContent = 'ドラッグで動かして、指をはなすと落ちる';
       hint.classList.add('show');
     } else if (!mine && p.kind === 'cpu') {
-      hint.textContent = 'CPUが かんがえ中…';
+      hint.textContent = 'CPUが考え中…';
       hint.classList.add('show');
     } else {
       hint.classList.remove('show');
@@ -73,27 +73,41 @@ const ui = {
   onOver(m, loser) {
     const winner = 1 - loser;
     const me = myIndex();
-    let title, sub;
+    let title, sub, seal;
     if (me == null) {
-      title = `${m.players[winner].name}の かち！`;
-      sub = `${m.players[loser].name}が おとしちゃった`;
+      title = `${m.players[winner].name}の勝ち！`;
+      sub = `${m.players[loser].name}が落としちゃった`;
+      seal = '勝';
     } else if (winner === me) {
-      title = 'あなたの かち！';
-      sub = `${m.players[loser].name}が おとしちゃった`;
+      title = 'あなたの勝ち！';
+      sub = `${m.players[loser].name}が落としちゃった`;
+      seal = '勝';
     } else {
-      title = 'あなたの まけ…';
-      sub = 'おとしちゃった…';
+      title = 'あなたの負け…';
+      sub = '落としちゃった…';
+      seal = '負';
     }
+    setSeal(seal);
     (me == null || winner === me) ? sfx.win() : sfx.lose();
     $('#resultTitle').textContent = title;
     $('#resultSub').textContent = sub;
-    $('#resultStats').textContent = `つんだ数 ${m.pieces.length}こ ・ たかさ ${m.heightMeters().toFixed(1)}m`;
+    $('#resultStats').textContent = `積んだ数 ${m.pieces.length}体 ・ 高さ ${m.heightMeters().toFixed(1)}m`;
     $('#btnAgain').disabled = false;
     $('#btnAgain').textContent = 'もういちど';
     $('#result').hidden = false;
     $('#hint').classList.remove('show');
   },
 };
+
+function setSeal(ch) {
+  const el = $('#resultSeal');
+  el.textContent = ch || '';
+  el.className = 'seal' + (ch === '負' ? ' lose' : ch ? '' : ' none');
+  // アニメーションをやり直す
+  el.style.animation = 'none';
+  void el.offsetWidth;
+  el.style.animation = '';
+}
 
 function myIndex() {
   if (!session) return null;
@@ -124,6 +138,7 @@ function startMatch(first, bg) {
   resize();
   $('#heightVal').textContent = '0.0';
   $('#turnLabel').textContent = '…';
+  setSeal('');
   $('#pieceName').textContent = '';
   match.start();
 }
@@ -164,16 +179,17 @@ function onDisconnect() {
   const over = !match || match.phase === 'over';
   net?.close();
   net = null;
-  if (screen !== 'game') { show('online'); toast('せつぞくが きれました'); return; }
+  if (screen !== 'game') { show('online'); toast('接続が切れました'); return; }
   if (!over) {
     match.phase = 'over';
     match.hang = null;
-    $('#resultTitle').textContent = 'せつぞくが きれました';
+    setSeal('');
+    $('#resultTitle').textContent = '接続が切れました';
     $('#resultSub').textContent = 'あいてが いなくなりました';
     $('#resultStats').textContent = '';
     $('#result').hidden = false;
   } else {
-    toast('あいてが へやを でました');
+    toast('あいてが部屋を出ました');
   }
   $('#btnAgain').disabled = true;
 }
@@ -209,7 +225,7 @@ function backToMenu() {
 
 async function doRandomMatch() {
   const n = new Net();
-  waitScreen('あいてを さがしています', '', () => n.cancel());
+  waitScreen('あいてを さがしています', '辻で まちあわせ中…', () => n.cancel());
   try {
     const role = await n.randomMatch((s) => ($('#waitStatus').textContent = s));
     if (!role || n.cancelled) return;
@@ -223,17 +239,17 @@ async function doRandomMatch() {
 
 async function doCreateRoom() {
   const n = new Net();
-  waitScreen('へやを つくっています', '', () => n.cancel());
+  waitScreen('部屋をつくっています', '', () => n.cancel());
   try {
     const code = await n.createRoom(() => setupOnline(n, 'host'));
     if (n.cancelled) return;
-    $('#waitTitle').textContent = 'へやばんごう';
+    $('#waitTitle').textContent = '部屋番号';
     $('#roomCode').textContent = code;
     $('#waitStatus').innerHTML = 'この番号を あいてに おしえてね<br>あいてを まっています…';
   } catch (e) {
     n.cancel();
     show('online');
-    toast('へやを つくれませんでした: ' + e.message, 3500);
+    toast('部屋をつくれませんでした: ' + e.message, 3500);
   }
 }
 
@@ -242,7 +258,7 @@ async function doJoin() {
   if (code.length !== 4) { $('#joinError').textContent = '4けたの 番号を いれてね'; return; }
   $('#codeInput').blur();
   const n = new Net();
-  waitScreen('へやに はいっています', '', () => n.cancel());
+  waitScreen('部屋にはいっています', '', () => n.cancel());
   try {
     await n.joinRoom(code);
     if (n.cancelled) return;
@@ -250,7 +266,26 @@ async function doJoin() {
   } catch (e) {
     n.cancel();
     show('join');
-    $('#joinError').textContent = 'へやが みつかりません';
+    $('#joinError').textContent = '部屋が見つかりません';
+  }
+}
+
+async function doPassword() {
+  const raw = $('#passInput').value;
+  const word = normalizeWord(raw);
+  if (word.length < 2) { $('#passError').textContent = '2文字以上 いれてね'; return; }
+  localStorage.setItem('lastPass', raw);
+  $('#passInput').blur();
+  const n = new Net();
+  waitScreen('合言葉「' + raw.trim() + '」', 'あいてを さがしています…', () => n.cancel());
+  try {
+    const role = await n.passwordMatch(word, (st) => ($('#waitStatus').textContent = st));
+    if (!role || n.cancelled) return;
+    setupOnline(n, role);
+  } catch (e) {
+    n.cancel();
+    show('pass');
+    $('#passError').textContent = e.message;
   }
 }
 
@@ -297,6 +332,7 @@ document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click'
   if (go === 'local') startOffline('local');
   else {
     if (go === 'join') { $('#codeInput').value = ''; $('#joinError').textContent = ''; }
+    if (go === 'pass') { $('#passInput').value = localStorage.getItem('lastPass') || ''; $('#passError').textContent = ''; }
     show(go);
   }
 }));
@@ -310,6 +346,8 @@ document.querySelectorAll('[data-online]').forEach((b) => b.addEventListener('cl
   else doCreateRoom();
 }));
 onBtn('#btnJoin', doJoin);
+onBtn('#btnPass', doPassword);
+$('#passInput').addEventListener('keydown', (e) => e.key === 'Enter' && doPassword());
 $('#codeInput').addEventListener('keydown', (e) => e.key === 'Enter' && doJoin());
 onBtn('#btnCancelWait', () => { cancelWait?.(); cancelWait = null; show('online'); });
 
@@ -318,7 +356,7 @@ onBtn('#btnPause', () => {
   sfx.click();
   const online = session && (session.mode === 'host' || session.mode === 'guest');
   paused = !online;                 // オンライン中は止められない
-  $('#btnQuit').textContent = online ? 'たいせんを やめる' : 'メニューに もどる';
+  $('#btnQuit').textContent = online ? '対戦をやめる' : 'メニューにもどる';
   $('#pause').hidden = false;
 });
 onBtn('#btnResume', () => { paused = false; $('#pause').hidden = true; });

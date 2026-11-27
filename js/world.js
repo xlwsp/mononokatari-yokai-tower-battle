@@ -11,9 +11,12 @@ export const FALL_X = 760;
 export const DEFAULT_SPAWN = -300;              // 吊り下げ位置(重心)の一番低い高さ
 export const SPAWN_GAP = 60;                    // 塔のてっぺんとの隙間
 export const STEP_MS = 1000 / 60;
-export const PHYS = { angularDamping: 0.97 };   // 毎ステップ回転速度に掛ける係数(1で減衰なし)
+export const PHYS = { angularDamping: 1 };      // 毎ステップ回転速度に掛ける係数(1で減衰なし)
+// 置き終わったキャラは横方向に固定 (上に乗ったキャラに押されて横滑りしない)。
+// 傾き始めたり (回転速度 > w)、大きく押されたり (ずれ > d) したら固定を外して自然に崩れる
+export const PIN = { w: 0.03, d: 16 };
 
-export const BODY_OPTS = { friction: 1, frictionStatic: 3, restitution: 0, frictionAir: 0.03, slop: 0.03 };
+export const BODY_OPTS = { friction: 1, frictionStatic: 3, restitution: 0, frictionAir: 0.015, slop: 0.03 };
 
 export const DEF = {};
 export const DEF_LIST = [];
@@ -121,4 +124,18 @@ export function stepEngine(engine) {
     }
   }
   Engine.update(engine, STEP_MS);
+  for (const b of engine.world.bodies) {
+    if (!b.anchored || b.released) continue;
+    const dx = b.position.x - b.pinX;
+    if (Math.abs(b.angularVelocity) > PIN.w || Math.abs(dx) > PIN.d) { b.released = true; continue; }
+    Body.setPosition(b, { x: b.pinX, y: b.position.y });
+    Body.setVelocity(b, { x: 0, y: b.velocity.y });
+  }
+}
+
+/** ターンが落ち着いたときに呼ぶ: 今ある位置で横方向に固定する */
+export function anchorBody(b, pinX = b.position.x) {
+  b.anchored = true;
+  b.released = false;
+  b.pinX = pinX;
 }

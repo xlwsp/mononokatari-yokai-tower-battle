@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#1b1030">
+  <meta name="theme-color" content="#0e0a1f">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -11,6 +11,9 @@
   <title>モノノカタリ妖怪タワーバトル</title>
   <link rel="icon" href="assets/pieces/kohaku.webp">
   <link rel="apple-touch-icon" href="assets/pieces/kohaku.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&family=Zen+Maru+Gothic:wght@500;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -20,15 +23,24 @@
   <!-- 対戦中の表示 -->
   <div id="hud" hidden>
     <div class="hud-top">
-      <button id="btnPause" class="icon-btn" aria-label="メニュー">≡</button>
-      <div id="turnBanner"><div id="turnLabel"></div><div id="pieceName"></div></div>
-      <div id="nextBox"><span>つぎ</span><img id="nextImg" alt=""></div>
+      <button id="btnPause" class="round-btn small" aria-label="メニュー"><span>≡</span></button>
+      <div id="turnBanner">
+        <div class="plaque">
+          <div id="turnLabel"></div>
+          <div id="pieceName"></div>
+        </div>
+      </div>
+      <div id="nextBox"><span>次</span><img id="nextImg" alt=""></div>
     </div>
     <div id="hint"></div>
     <div class="hud-bottom">
-      <button id="btnRotL" class="rot-btn" aria-label="左に回す">⟲</button>
-      <div id="heightBox">たかさ <b id="heightVal">0.0</b>m</div>
-      <button id="btnRotR" class="rot-btn" aria-label="右に回す">⟳</button>
+      <button id="btnRotL" class="round-btn rot" aria-label="左に回す">
+        <svg viewBox="0 0 48 48"><path d="M14 18a14 14 0 1 1-2 13" /><path d="M8 10v10h10" /></svg>
+      </button>
+      <div id="heightBox"><span>高さ</span><b id="heightVal">0.0</b><span>m</span></div>
+      <button id="btnRotR" class="round-btn rot" aria-label="右に回す">
+        <svg viewBox="0 0 48 48"><path d="M34 18a14 14 0 1 0 2 13" /><path d="M40 10v10H30" /></svg>
+      </button>
     </div>
   </div>
 
@@ -37,84 +49,110 @@
     <div class="loading-box">
       <div class="loading-title">モノノカタリ</div>
       <div class="bar"><div id="loadBar"></div></div>
-      <div class="small">よみこみ中…</div>
+      <div class="small">妖怪たちを よびだし中…</div>
     </div>
   </section>
 
   <!-- タイトル -->
   <section id="scr-title" class="screen">
-    <div class="title-bg"></div>
+    <div class="art-bg"></div>
+    <div class="onibi"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <img class="title-img" src="assets/ui/title.webp" alt="モノノカタリ 百鬼夜行">
-    <h1 class="game-title">妖怪タワーバトル</h1>
-    <div class="tap-start">タップして はじめる</div>
+    <h1 class="game-title"><small>モノノカタリ</small>妖怪タワーバトル</h1>
+    <div class="tap-start">― 画面をタップ ―</div>
   </section>
 
   <!-- メニュー -->
   <section id="scr-menu" class="screen menu-screen">
-    <h2 class="screen-title">モノノカタリ<br><span>妖怪タワーバトル</span></h2>
+    <div class="art-bg"></div>
+    <div class="onibi"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <h2 class="screen-title"><small>モノノカタリ</small>妖怪タワーバトル</h2>
     <div class="btns">
-      <button class="btn" data-go="local">ふたりで たいせん</button>
-      <button class="btn" data-go="cpu">CPUと たいせん</button>
-      <button class="btn" data-go="online">オンライン たいせん</button>
-      <button class="btn btn-sub" data-go="help">あそびかた</button>
+      <button class="btn" data-go="local"><em>壱</em>ふたりで対戦</button>
+      <button class="btn" data-go="cpu"><em>弐</em>CPUと対戦</button>
+      <button class="btn" data-go="online"><em>参</em>オンライン対戦</button>
+      <button class="btn btn-sub" data-go="help">遊び方</button>
     </div>
-    <button id="btnMute" class="icon-btn corner" aria-label="音">♪</button>
+    <button id="btnMute" class="round-btn small corner" aria-label="音"><span>♪</span></button>
   </section>
 
   <!-- CPU の強さ -->
   <section id="scr-cpu" class="screen menu-screen">
-    <h2 class="screen-title">CPUの つよさ</h2>
+    <div class="art-bg"></div>
+    <div class="onibi"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <h2 class="screen-title">CPUの強さ</h2>
     <div class="btns">
-      <button class="btn" data-cpu="easy">よわい</button>
-      <button class="btn" data-cpu="normal">ふつう</button>
-      <button class="btn" data-cpu="hard">つよい</button>
+      <button class="btn" data-cpu="easy"><em>弱</em>よわい</button>
+      <button class="btn" data-cpu="normal"><em>並</em>ふつう</button>
+      <button class="btn" data-cpu="hard"><em>強</em>つよい</button>
       <button class="btn btn-sub" data-go="menu">もどる</button>
     </div>
   </section>
 
   <!-- オンライン -->
   <section id="scr-online" class="screen menu-screen">
-    <h2 class="screen-title">オンライン たいせん</h2>
+    <div class="art-bg"></div>
+    <div class="onibi"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <h2 class="screen-title">オンライン対戦</h2>
     <div class="btns">
-      <button class="btn" data-online="random">ランダムマッチ</button>
-      <button class="btn" data-online="create">へやを つくる</button>
-      <button class="btn" data-go="join">へやに はいる</button>
+      <button class="btn" data-go="pass"><em>合</em>合言葉で対戦</button>
+      <button class="btn" data-online="random"><em>辻</em>ランダムマッチ</button>
+      <button class="btn" data-online="create"><em>部</em>部屋をつくる</button>
+      <button class="btn" data-go="join"><em>入</em>部屋にはいる</button>
       <button class="btn btn-sub" data-go="menu">もどる</button>
     </div>
-    <p class="note">へやを つくると 4けたの番号が出ます。<br>ともだちに 番号を おしえてね。</p>
+  </section>
+
+  <!-- 合言葉入力 -->
+  <section id="scr-pass" class="screen menu-screen">
+    <div class="art-bg"></div>
+    <div class="onibi"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <h2 class="screen-title">合言葉で対戦</h2>
+    <p class="note">ともだちと おなじ合言葉を いれてね。<br>おなじ合言葉の人どうしで 1対1の対戦になるよ。</p>
+    <input id="passInput" class="ink-input" type="text" maxlength="24" placeholder="れい：ようかい123" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+    <p id="passError" class="error"></p>
+    <div class="btns">
+      <button id="btnPass" class="btn"><em>結</em>合言葉でさがす</button>
+      <button class="btn btn-sub" data-go="online">もどる</button>
+    </div>
   </section>
 
   <!-- 部屋番号入力 -->
   <section id="scr-join" class="screen menu-screen">
-    <h2 class="screen-title">へやばんごう</h2>
-    <input id="codeInput" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="0000" autocomplete="off">
+    <div class="art-bg"></div>
+    <div class="onibi"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <h2 class="screen-title">部屋番号</h2>
+    <input id="codeInput" class="ink-input code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="〇〇〇〇" autocomplete="off" enterkeyhint="go">
     <p id="joinError" class="error"></p>
     <div class="btns">
-      <button id="btnJoin" class="btn">はいる</button>
+      <button id="btnJoin" class="btn"><em>入</em>はいる</button>
       <button class="btn btn-sub" data-go="online">もどる</button>
     </div>
   </section>
 
   <!-- 待機 -->
   <section id="scr-wait" class="screen menu-screen">
+    <div class="art-bg"></div>
+    <div class="onibi"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <h2 class="screen-title" id="waitTitle">まっています</h2>
     <div id="roomCode"></div>
-    <div class="spinner"></div>
+    <div class="lantern-spin"><i></i></div>
     <p id="waitStatus" class="note"></p>
     <div class="btns">
-      <button id="btnCancelWait" class="btn btn-sub">キャンセル</button>
+      <button id="btnCancelWait" class="btn btn-sub">やめる</button>
     </div>
   </section>
 
   <!-- あそびかた -->
   <section id="scr-help" class="screen menu-screen">
-    <h2 class="screen-title">あそびかた</h2>
-    <div class="help">
-      <p>ふたりで こうたいに 妖怪を つみあげよう。</p>
-      <p><b>ドラッグ</b>で 左右に うごかして、<b>ゆびを はなす</b>と おちるよ。</p>
-      <p><b>⟲ ⟳</b> ボタンで 45° ずつ まわせるよ。</p>
-      <p>じぶんの ばんに 妖怪が 1つでも 台から おちたら <b>まけ</b>！</p>
-      <p class="small">大きな ボスは おもくて ずっしり。つむ場所に きをつけて。</p>
+    <div class="art-bg"></div>
+    <h2 class="screen-title">遊び方</h2>
+    <div class="scroll help">
+      <p>ふたりで 交代に 妖怪を つみあげよう。</p>
+      <p><b>ドラッグ</b>で 左右に うごかして、<b>指を はなす</b>と 落ちるよ。</p>
+      <p><b>回転</b>ボタンで 45° ずつ まわせるよ。</p>
+      <p>自分の番に 妖怪が 1体でも 台から 落ちたら <b>負け</b>！</p>
+      <p class="small">大きな ボスは 重くて ずっしり。つむ場所に 気をつけて。</p>
     </div>
     <div class="btns">
       <button class="btn btn-sub" data-go="menu">もどる</button>
@@ -123,19 +161,20 @@
 
   <!-- 一時停止 -->
   <div id="pause" class="overlay" hidden>
-    <div class="panel">
-      <div class="panel-title">メニュー</div>
+    <div class="scroll panel">
+      <div class="panel-title">ひとやすみ</div>
       <button id="btnResume" class="btn">つづける</button>
-      <button id="btnQuit" class="btn btn-sub">メニューに もどる</button>
+      <button id="btnQuit" class="btn btn-sub">メニューにもどる</button>
     </div>
   </div>
 
   <!-- 結果 -->
   <div id="result" class="overlay" hidden>
-    <div class="panel">
+    <div class="scroll panel">
+      <div id="resultSeal" class="seal">勝</div>
       <div id="resultTitle" class="panel-title big"></div>
       <div id="resultSub" class="panel-sub"></div>
-      <div id="resultStats" class="small"></div>
+      <div id="resultStats" class="stats"></div>
       <button id="btnAgain" class="btn">もういちど</button>
       <button id="btnToMenu" class="btn btn-sub">メニューへ</button>
     </div>

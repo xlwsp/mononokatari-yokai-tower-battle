@@ -16,6 +16,22 @@ function newPeer(id) {
   });
 }
 
+// 合言葉 → PeerJS で使える ID 文字列 (FNV-1a 64bit 相当を2本)
+export function normalizeWord(w) {
+  return w.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+function hashWord(w) {
+  const s = normalizeWord(w);
+  let h1 = 0x811c9dc5, h2 = 0x01000193 ^ 0x5bd1e995;
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ c, 0x5bd1e995) >>> 0;
+    h2 ^= h2 >>> 13;
+  }
+  return h1.toString(36) + h2.toString(36);
+}
+
 export class Net {
   constructor() {
     this.peer = null;
@@ -97,7 +113,7 @@ export class Net {
           this._attach(conn);
           this.role = 'guest';
           finish(true, conn);
-        } else if (m?.t === 'busy') finish(false, conn);
+        } else if (m?.t === 'busy') { this.lastRefusal = 'busy'; finish(false, conn); }
       });
     });
   }
@@ -155,6 +171,38 @@ export class Net {
     }
     if (this.cancelled) return null;
     throw new Error('混み合っています。しばらくしてからお試しください');
+  }
+
+  /**
+   * 合言葉マッチ: 同じ合言葉を入れた2人をつなぐ。
+   * 先に来た人がその合言葉の ID で待ち (ホスト)、後から来た人が接続する (ゲスト)。
+   * 'host' | 'guest' | null(キャンセル) を返す
+   */
+  async passwordMatch(word, onStatus) {
+    const id = PREFIX + 'pw-' + hashWord(word);
+    for (let attempt = 0; attempt < 3 && !this.cancelled; attempt++) {
+      const r = await newPeer(id);
+      if (this.cancelled) { r.peer.destroy(); return null; }
+      if (!r.err) {
+        onStatus?.('おなじ合言葉の あいてを まっています…');
+        this.peer = r.peer;
+        const ok = await this._waitGuest(r.peer);
+        return ok && !this.cancelled ? 'host' : null;
+      }
+      r.peer.destroy();
+      if (r.err !== 'unavailable-id') throw new Error(r.err);
+      onStatus?.('あいてに つないでいます…');
+      const g = await newPeer(null);
+      if (g.err) { g.peer.destroy(); throw new Error(g.err); }
+      this.extraPeers.push(g.peer);
+      const ok = await this._connect(g.peer, id, 6000);
+      if (ok && !this.cancelled) { this.peer = g.peer; return 'guest'; }
+      g.peer.destroy();
+      if (this.lastRefusal === 'busy') throw new Error('その合言葉は いま ほかの人が つかっています');
+      await new Promise((res) => setTimeout(res, 1200));   // 前の人の ID が消えるのを待って再挑戦
+    }
+    if (this.cancelled) return null;
+    throw new Error('つながりませんでした');
   }
 
   cancel() {

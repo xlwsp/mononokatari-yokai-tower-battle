@@ -2,7 +2,7 @@
 //   role: 'local'(1台で2人) | 'cpu' | 'host'(オンラインで物理を計算する側) | 'guest'(結果を受け取って表示する側)
 import {
   DEF, randomDef, PLATFORM, FALL_Y, FALL_X, DEFAULT_SPAWN, SPAWN_GAP,
-  createEngine, buildBody, addBody, stepEngine,
+  createEngine, buildBody, addBody, stepEngine, anchorBody,
 } from './world.js';
 import { IMG } from './assets.js';
 import { planMove } from './cpu.js';
@@ -137,6 +137,7 @@ export class Match {
     }
     this.calm = calm ? this.calm + 1 : 0;
     if ((this.fallT > 0.5 && this.calm >= 24) || this.fallT > 8) {
+      for (const p of this.pieces) anchorBody(p.body);
       this.turn++;
       this.cur = 1 - this.cur;
       this.beginTurn();

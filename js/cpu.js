@@ -1,13 +1,13 @@
 // CPU の思考: 候補の (x, 角度) を裏で物理シミュレーションして一番安定する手を選ぶ
-import { createEngine, buildBody, addBody, stepEngine, FALL_X, PLATFORM } from './world.js';
+import { createEngine, buildBody, addBody, stepEngine, anchorBody, FALL_X, PLATFORM } from './world.js';
 
 const Body = globalThis.Matter.Body;
 const Q = Math.PI / 4;
 
 export const LEVELS = {
-  easy:   { candidates: 6,  steps: 150,  noiseX: 34, pickTop: 0.6, misRotate: 0.25 },
-  normal: { candidates: 12, steps: 200, noiseX: 8,  pickTop: 0.15, misRotate: 0 },
-  hard:   { candidates: 20, steps: 220, noiseX: 0,  pickTop: 0,   misRotate: 0, robust: 6 },
+  easy:   { candidates: 6,  steps: 150,  noiseX: 34, pickTop: 0.6, misRotate: 0.25, budget: 900 },
+  normal: { candidates: 12, steps: 200, noiseX: 8,  pickTop: 0.15, misRotate: 0, budget: 1500 },
+  hard:   { candidates: 20, steps: 220, noiseX: 0,  pickTop: 0,   misRotate: 0, robust: 6, budget: 2400 },
 };
 
 /**
@@ -23,6 +23,7 @@ export async function planMove(bodies, def, spawnY, level, isAlive = () => true,
   const snap = bodies.map(b => ({
     def: b.def, x: b.position.x, y: b.position.y, a: b.angle,
     vx: b.velocity.x, vy: b.velocity.y, av: b.angularVelocity,
+    pin: b.anchored && !b.released ? b.pinX : null,
   }));
   const top = snap.length ? Math.min(...bodies.map(b => b.bounds.min.y)) : 0;
 
@@ -42,11 +43,13 @@ export async function planMove(bodies, def, spawnY, level, isAlive = () => true,
     const k = i < n / 3 ? 0 : Math.floor(rng() * 8); // 1/3 は回さない候補
     cands.push({ x, angle: k * Q });
   }
-  cands.push({ x: (lo + hi) / 2, angle: 0 });
+  cands.unshift({ x: (lo + hi) / 2, angle: 0 });  // 真ん中・回さない案は必ず検討する
 
-  let sliceStart = performance.now();
+  const t0 = performance.now();
+  let sliceStart = t0;
   for (const c of cands) {
     if (!isAlive()) return null;
+    if (performance.now() - t0 > L.budget) { c.score = -Infinity; continue; }   // 考えすぎない
     // 物理は少しのずれで結果が変わるので、左右に少しずらした場合の悪い方で評価
     c.score = evaluate(snap, def, c.x, spawnY, c.angle, L.steps, top);
     if (L.robust && c.score > -40000) {
@@ -58,11 +61,12 @@ export async function planMove(bodies, def, spawnY, level, isAlive = () => true,
       sliceStart = performance.now();
     }
   }
-  cands.sort((a, b) => b.score - a.score);
-  let pick = cands[0];
+  const done = cands.filter((c) => c.score > -Infinity).sort((a, b) => b.score - a.score);
+  if (!done.length) done.push(cands[cands.length - 1]);
+  let pick = done[0];
   if (L.pickTop > 0) {
-    const m = Math.max(1, Math.floor(cands.length * L.pickTop));
-    pick = cands[Math.floor(rng() * m)];
+    const m = Math.max(1, Math.floor(done.length * L.pickTop));
+    pick = done[Math.floor(rng() * m)];
   }
   let angle = pick.angle;
   if (rng() < L.misRotate) angle += (rng() < 0.5 ? -1 : 1) * Q;
@@ -76,6 +80,7 @@ function evaluate(snap, def, x, y, angle, steps, oldTop) {
     const b = buildBody(s.def, s.x, s.y, s.a);
     Body.setVelocity(b, { x: s.vx, y: s.vy });
     Body.setAngularVelocity(b, s.av);
+    if (s.pin != null) anchorBody(b, s.pin);
     addBody(engine, b);
     return b;
   });
