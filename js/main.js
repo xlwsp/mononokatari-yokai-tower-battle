@@ -94,15 +94,15 @@ const ui = {
       sub = `「${bestName}」まで 進化させた！`;
       seal = r.best >= TIERS - 1 ? '極' : isNew ? '新' : '';
       stats = isNew ? 'ハイスコア 更新！' : `ハイスコア ${hi}点`;
-      sfx.win();
+      bgm.jingle(r.fell ? 'lose' : 'win');
     } else {
       const [a, b] = r.scores;
       stats = `${m.players[0].name} ${a}点 ・ ${m.players[1].name} ${b}点`;
       sub = r.fell ? `${m.players[r.loser].name}が 落としちゃった` : `いちばんの進化は「${bestName}」`;
-      if (r.winner < 0) { title = '引き分け'; seal = '分'; sfx.win(); }
-      else if (me == null) { title = `${m.players[r.winner].name}の勝ち！`; seal = '勝'; sfx.win(); }
-      else if (r.winner === me) { title = 'あなたの勝ち！'; seal = '勝'; sfx.win(); }
-      else { title = 'あなたの負け…'; seal = '負'; sfx.lose(); }
+      if (r.winner < 0) { title = '引き分け'; seal = '分'; bgm.jingle('draw'); }
+      else if (me == null) { title = `${m.players[r.winner].name}の勝ち！`; seal = '勝'; bgm.jingle('win'); }
+      else if (r.winner === me) { title = 'あなたの勝ち！'; seal = '勝'; bgm.jingle('win'); }
+      else { title = 'あなたの負け…'; seal = '負'; bgm.jingle('lose'); }
     }
     $('#rankGauge').hidden = true;
     if (session?.ranked) {

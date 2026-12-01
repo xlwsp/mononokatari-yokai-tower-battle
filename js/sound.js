@@ -81,6 +81,7 @@ function bgmSync() {
       bgmEl.loop = true;
       bgmEl.volume = 0;
     }
+    if (bgmEl.paused && bgmEl.volume < 0.01) bgmEl.currentTime = 0;
     if (bgmEl.paused) bgmEl.play().catch(() => { /* まだ鳴らせない */ });
     fadeTo(bgmEl, BGM_VOL, 800);
   } else if (bgmEl && !bgmEl.paused) {
@@ -89,10 +90,29 @@ function bgmSync() {
   }
 }
 
+// 勝ち・負けのジングル (1回だけ鳴らす)。鳴っている BGM は すっと消す
+const JINGLES = { win: 'assets/bgm/win.m4a', lose: 'assets/bgm/lose.m4a', draw: 'assets/bgm/draw.m4a' };
+const jingleEls = {};
+let jingleEl = null;
+function stopJingle() { if (jingleEl) { const el = jingleEl; jingleEl = null; fadeTo(el, 0, 300, () => el.pause()); } }
+
 export const bgm = {
-  play(track) { bgmWant = track; bgmSync(); },
+  play(track) { if (bgmWant !== track) stopJingle(); bgmWant = track; bgmSync(); },
+  jingle(name) {
+    bgmWant = null;
+    bgmSync();
+    stopJingle();
+    if (muted || !bgmUnlocked || !JINGLES[name]) return;
+    const el = jingleEls[name] || (jingleEls[name] = new Audio(JINGLES[name]));
+    clearInterval(el._fade);
+    el.currentTime = 0;
+    el.volume = 0.7;
+    el.play().catch(() => { /* 鳴らせなくても続ける */ });
+    jingleEl = el;
+  },
+  preload() { for (const k in JINGLES) if (!jingleEls[k]) { jingleEls[k] = new Audio(JINGLES[k]); jingleEls[k].preload = 'auto'; } },
   stop() { bgmWant = null; bgmSync(); },
-  unlock() { if (!bgmUnlocked) { bgmUnlocked = true; bgmSync(); } },
+  unlock() { if (!bgmUnlocked) { bgmUnlocked = true; bgm.preload(); bgmSync(); } },
   sync: bgmSync,
 };
 document.addEventListener('visibilitychange', bgmSync);
