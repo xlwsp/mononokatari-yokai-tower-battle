@@ -4,6 +4,7 @@ import { prepareDefs, makeChain, chainDef, TIERS, SPAWN_TIERS } from './world.js
 import { Match, VW } from './game.js';
 import { Net, normalizeWord } from './net.js';
 import { sfx, unlockAudio, isMuted, setMuted } from './sound.js';
+import { getRP, rankOf, botEligible, beginRanked, finishRanked, describeChange, makeBot } from './rank.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#game');
@@ -23,6 +24,7 @@ window.__match = () => match;
 
 function show(name) {
   screen = name;
+  if (name === 'online' || name === 'menu') updateRankBadges();
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === 'scr-' + name));
   $('#hud').hidden = name !== 'game';
   $('#pause').hidden = true;
@@ -62,7 +64,7 @@ const ui = {
       hint.textContent = 'おなじ妖怪を くっつけて 進化させよう';
       hint.classList.add('show');
     } else if (!mine && p.kind === 'cpu') {
-      hint.textContent = 'CPUが考え中…';
+      hint.textContent = `${p.name}が考え中…`;
       hint.classList.add('show');
     } else {
       hint.classList.remove('show');
@@ -99,12 +101,17 @@ const ui = {
       else if (r.winner === me) { title = 'あなたの勝ち！'; seal = '勝'; sfx.win(); }
       else { title = 'あなたの負け…'; seal = '負'; sfx.lose(); }
     }
+    $('#resultRank').textContent = '';
+    if (session?.ranked) {
+      const outcome = r.winner < 0 ? 'draw' : r.winner === me ? 'win' : 'lose';
+      showRankChange(finishRanked(outcome));
+    }
     setSeal(seal);
     $('#resultTitle').textContent = title;
     $('#resultSub').textContent = sub;
     $('#resultStats').textContent = stats;
     $('#btnAgain').disabled = false;
-    $('#btnAgain').textContent = 'もういちど';
+    $('#btnAgain').textContent = session?.ranked ? 'つぎの対戦へ' : 'もういちど';
     $('#result').hidden = false;
     $('#hint').classList.remove('show');
   },
@@ -117,7 +124,9 @@ function renderScores(m, bump) {
     card.style.visibility = p ? '' : 'hidden';
     if (!p) continue;
     card.style.setProperty('--pc', p.color);
-    card.querySelector('.sc-name').textContent = p.name;
+    const nm = card.querySelector('.sc-name');
+    nm.textContent = p.name;
+    if (p.rank) { const r = document.createElement('small'); r.textContent = p.rank; nm.appendChild(r); }
     const v = card.querySelector('.sc-val');
     const val = String(m.scores[i]);
     if (bump && v.textContent !== val) { v.classList.remove('bump'); void v.offsetWidth; v.classList.add('bump'); }
@@ -154,6 +163,21 @@ function buildChainStrip(chain) {
   }
 }
 
+function showRankChange(res) {
+  const el = $('#resultRank');
+  el.textContent = describeChange(res);
+  el.className = 'rank-change' + (res && res.delta > 0 ? ' up' : res && res.delta < 0 ? ' down' : '');
+}
+
+function updateRankBadges() {
+  const rp = getRP();
+  const r = rankOf(rp);
+  document.querySelectorAll('.rank-badge').forEach((el) => {
+    el.style.setProperty('--rc', r.color);
+    el.innerHTML = `<b>${r.label}</b><span>${r.pts}p</span><i style="width:${r.tier >= 6 ? 100 : r.pts}%"></i>`;
+  });
+}
+
 function setSeal(ch) {
   const el = $('#resultSeal');
   el.textContent = ch || '';
@@ -170,6 +194,16 @@ function myIndex() {
 }
 
 function playersFor(mode) {
+  const ps = basePlayers(mode);
+  if (session?.ranked) {
+    const me = myIndex();
+    ps[me].rank = rankOf(session.myRp ?? getRP()).label;
+    if (session.oppRp != null) ps[1 - me].rank = rankOf(session.oppRp).label;
+    if (session.bot) ps[1 - me].name = session.bot.name;
+  }
+  return ps;
+}
+function basePlayers(mode) {
   if (mode === 'solo') return [{ name: 'あなた', kind: 'human', color: COLORS[0] }];
   if (mode === 'local') return [{ name: '1P', kind: 'human', color: COLORS[0] }, { name: '2P', kind: 'human', color: COLORS[1] }];
   if (mode === 'cpu') return [{ name: 'あなた', kind: 'human', color: COLORS[0] }, { name: 'CPU', kind: 'cpu', color: COLORS[1] }];
@@ -179,6 +213,7 @@ function playersFor(mode) {
 
 function startMatch(first, bg, chain = makeChain()) {
   match?.destroy();
+  if (session.ranked) { session.myRp = getRP(); beginRanked(); }
   paused = false;
   match = new Match({
     role: session.mode === 'solo' ? 'local' : session.mode,
@@ -211,6 +246,7 @@ function startOffline(mode, cpuLevel) {
 }
 
 function hostStartsGame() {
+  session.startTimer = null;
   session.first = session.first == null ? (Math.random() < 0.5 ? 0 : 1) : 1 - session.first;
   session.again = { me: false, them: false };
   const bg = randomBg();
@@ -221,6 +257,12 @@ function hostStartsGame() {
 
 function onSessionMsg(m) {
   if (!session) return;
+  if (m.t === 'profile') {
+    session.oppRp = Math.max(0, +m.rp || 0);
+    if (session.startTimer) { clearTimeout(session.startTimer); session.startTimer = null; hostStartsGame(); }
+    else if (match) { match.players = playersFor(session.mode); renderScores(match); }
+    return;
+  }
   if (m.t === 'start' && session.mode === 'guest') {
     session.again = { me: false, them: false };
     startMatch(m.first, m.bg, m.chain);
@@ -242,22 +284,33 @@ function onDisconnect() {
   if (!over) {
     match.phase = 'over';
     match.hang = null;
-    setSeal('');
-    $('#resultTitle').textContent = '接続が切れました';
+    setSeal(session.ranked ? '勝' : '');
+    $('#resultTitle').textContent = session.ranked ? 'あなたの勝ち！' : '接続が切れました';
     $('#resultSub').textContent = 'あいてが いなくなりました';
     $('#resultStats').textContent = '';
+    $('#resultRank').textContent = '';
+    if (session.ranked) showRankChange(finishRanked('win'));
     $('#result').hidden = false;
   } else {
     toast('あいてが部屋を出ました');
   }
-  $('#btnAgain').disabled = true;
+  $('#btnAgain').disabled = !session.ranked;
+  if (session.ranked) $('#btnAgain').textContent = 'つぎの対戦へ';
 }
 
-function setupOnline(n, mode) {
+function setupOnline(n, mode, ranked = false) {
   net = n;
-  session = { mode, first: null, again: { me: false, them: false } };
+  session = { mode, ranked, first: null, again: { me: false, them: false } };
   net.listen(onSessionMsg);
   net.onClose = onDisconnect;
+  if (ranked) {
+    net.send({ t: 'profile', rp: getRP() });
+    if (mode === 'host') {
+      // あいてのランクが届いてから始める (届かなくても2秒で始める)
+      session.startTimer = setTimeout(() => hostStartsGame(), 2000);
+      return;
+    }
+  }
   if (mode === 'host') hostStartsGame();
   // guest は 'start' を待つ
   else { $('#waitTitle').textContent = 'まもなく はじまります'; $('#waitStatus').textContent = 'あいてと つながりました！'; }
@@ -273,6 +326,7 @@ function leaveOnline() {
 }
 
 function backToMenu() {
+  if (session?.ranked && match && match.phase !== 'over') finishRanked('lose');
   match?.destroy();
   match = null;
   leaveOnline();
@@ -290,6 +344,41 @@ async function doRandomMatch() {
     if (!role || n.cancelled) return;
     setupOnline(n, role);
   } catch (e) {
+    n.cancel();
+    show('online');
+    toast('つながりませんでした: ' + e.message, 3500);
+  }
+}
+
+async function doRankMatch() {
+  match?.destroy();
+  match = null;
+  leaveOnline();
+  session = null;
+  const n = new Net();
+  const rp = getRP();
+  let botTimer = null;
+  const r = rankOf(rp);
+  waitScreen('ランクマッチ', `${r.label} ${r.pts}p ・ あいてを さがしています…`, () => { clearTimeout(botTimer); n.cancel(); });
+  if (botEligible(rp)) {
+    // ブロンズ・シルバーは しばらく見つからなければ bot と対戦
+    botTimer = setTimeout(() => {
+      if (n.conn || n.cancelled) return;
+      n.cancel();
+      const bot = makeBot(rp);
+      session = { mode: 'cpu', ranked: true, bot, oppRp: bot.rp, cpuLevel: bot.level, first: Math.random() < 0.5 ? 0 : 1 };
+      $('#waitStatus').textContent = 'あいてが 見つかりました！';
+      setTimeout(() => screen === 'wait' && startMatch(session.first, randomBg()), 700);
+    }, 6000 + Math.random() * 4000);
+  }
+  try {
+    const role = await n.randomMatch((st) => ($('#waitStatus').textContent = `${r.label} ${r.pts}p ・ ${st}`), 'rank-lobby-');
+    clearTimeout(botTimer);
+    if (!role || n.cancelled) return;
+    setupOnline(n, role, true);
+  } catch (e) {
+    clearTimeout(botTimer);
+    if (n.cancelled) return;
     n.cancel();
     show('online');
     toast('つながりませんでした: ' + e.message, 3500);
@@ -402,6 +491,7 @@ document.querySelectorAll('[data-cpu]').forEach((b) => b.addEventListener('click
 document.querySelectorAll('[data-online]').forEach((b) => b.addEventListener('click', () => {
   sfx.click();
   if (b.dataset.online === 'random') doRandomMatch();
+  else if (b.dataset.online === 'rank') doRankMatch();
   else doCreateRoom();
 }));
 onBtn('#btnJoin', doJoin);
@@ -424,6 +514,7 @@ onBtn('#btnToMenu', backToMenu);
 onBtn('#btnAgain', () => {
   sfx.click();
   if (!session) return;
+  if (session.ranked) { doRankMatch(); return; }
   if (session.mode === 'local' || session.mode === 'cpu' || session.mode === 'solo') {
     if (session.mode !== 'solo') session.first = 1 - session.first;
     startMatch(session.first, randomBg());
@@ -482,6 +573,7 @@ setInterval(() => {
   resize();
   await loadAll((p) => ($('#loadBar').style.width = Math.round(p * 100) + '%'));
   prepareDefs();
+  finishRanked('lose');          // 前回ランク戦の途中で閉じていたら負けで確定
   show('title');
   requestAnimationFrame(frame);
 })();

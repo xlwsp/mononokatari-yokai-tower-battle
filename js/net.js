@@ -145,10 +145,10 @@ export class Net {
   }
 
   /** ランダムマッチ。'host' か 'guest' を返す (キャンセル時は null) */
-  async randomMatch(onStatus) {
+  async randomMatch(onStatus, lobby = 'lobby-') {
     for (let round = 0; round < 3 && !this.cancelled; round++) {
       for (let i = 0; i < SLOTS && !this.cancelled; i++) {
-        const slot = PREFIX + 'lobby-' + i;
+        const slot = PREFIX + lobby + i;
         const r = await newPeer(slot);
         if (this.cancelled) { r.peer.destroy(); return null; }
         if (!r.err) {
