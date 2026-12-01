@@ -1,7 +1,7 @@
 // 1試合ぶんの進行・描画 (妖怪がったい合戦)
 //   role: 'local'(1台で2人 / ひとりで) | 'cpu' | 'host'(オンラインで物理を計算する側) | 'guest'(結果を受け取って表示する側)
 //   同じ妖怪どうしが触れると合体して1つ上の段に進化。合体させた人に点が入る。
-//   台から落とすと、その妖怪の点が相手に入る (ひとりでの時は魂が1つ減る)。
+//   台から1体でも落としたら、その番の人の負け。落とさずに手数を使い切ったら点の多いほうの勝ち。
 import {
   getDef, chainDef, randomSpawnDef, tierValue, TIERS, PLATFORM, FALL_Y, FALL_X, DEFAULT_SPAWN, SPAWN_GAP,
   createEngine, buildBody, addBody, removeBody, stepEngine, anchorBody, findMerges, mergeBodies,
@@ -14,7 +14,6 @@ const { Events } = globalThis.Matter;
 
 export const VW = 720;                 // 論理座標の画面幅
 export const MOVES_EACH = 15;          // 対戦: ひとり何手か
-export const SOLO_LIVES = 3;
 const TOP_BONUS = 4096;                // 最上段どうしの合体
 const HANG_LIMIT = VW / 2 - 40;
 const DT = 1 / 60;
@@ -40,7 +39,6 @@ export class Match {
     this.turn = 0;
     this.totalTurns = this.solo ? Infinity : MOVES_EACH * 2;
     this.scores = [0, 0];
-    this.lives = SOLO_LIVES;
     this.best = 0;                     // 今回できた一番上の段
     this.phase = 'idle';               // idle | aim | wait | fall | over
     this.hang = null;
@@ -168,25 +166,17 @@ export class Match {
     if (pairs.length) this.ui.onScore(this);
   }
 
+  // 台から1体でも落ちたら、その番の人の負け (ひとりでの時はおしまい)
   checkFall() {
     for (const p of this.pieces) {
       if (!p.fallen && (p.y > FALL_Y || Math.abs(p.x) > FALL_X)) {
         p.fallen = p.body.fallen = true;
-        const to = this.solo ? -1 : 1 - this.cur;
-        if (this.solo) this.lives--;
-        else this.scores[to] += p.def.value;
-        this.fallFx(p, to);
-        this.send({ t: 'fall', id: p.id, to, scores: this.scores, lives: this.lives });
-        this.ui.onScore(this);
-        if (this.solo && this.lives <= 0) { this.finish(); return; }
-      }
-      if (p.fallen && p.y > 1600) {
-        removeBody(this.engine, p.body);
-        p.gone = true;
-        this.send({ t: 'rm', id: p.id });
+        this.loser = this.cur;
+        this.fallFx(p);
+        this.finish();
+        return;
       }
     }
-    if (this.pieces.some((p) => p.gone)) this.pieces = this.pieces.filter((p) => !p.gone);
   }
 
   updateSettle() {
@@ -206,7 +196,9 @@ export class Match {
   }
 
   result() {
-    if (this.solo) return { solo: true, score: this.scores[0], best: this.best };
+    const fell = this.loser != null;
+    if (this.solo) return { solo: true, fell, score: this.scores[0], best: this.best };
+    if (fell) return { winner: 1 - this.loser, loser: this.loser, fell, scores: this.scores, best: this.best };
     const [a, b] = this.scores;
     return { winner: a === b ? -1 : a > b ? 0 : 1, scores: this.scores, best: this.best };
   }
@@ -218,7 +210,7 @@ export class Match {
     this.cpuState = null;
     const r = this.result();
     this.send({ t: 'over', r });
-    setTimeout(() => this.alive && this.ui.onOver(this, r), this.solo ? 1400 : 700);
+    setTimeout(() => this.alive && this.ui.onOver(this, r), r.fell ? 1500 : 700);
   }
 
   // ---------- 演出 ----------
@@ -232,10 +224,9 @@ export class Match {
     sfx.merge(tier, this.combo);
   }
 
-  fallFx(p, to) {
-    const x = clamp(p.x, -VW / 2 + 70, VW / 2 - 70);
-    const text = to < 0 ? '魂がひとつ消えた…' : `落ちた！ ${this.players[to].name}に+${p.def.value}`;
-    this.fx.push({ kind: 'text', x, y: -40, t: 0, text, col: '#ff8a7a', size: 28, life: 1.6 });
+  fallFx(p) {
+    const x = clamp(p.x, -VW / 2 + 90, VW / 2 - 90);
+    this.fx.push({ kind: 'text', x, y: -40, t: 0, text: '落ちた！', col: '#ff8a7a', size: 44, life: 1.6 });
     sfx.fall();
   }
 
@@ -351,14 +342,6 @@ export class Match {
         this.ui.onScore(this);
         break;
       }
-      case 'fall': {
-        const p = this.pieces.find((q) => q.id === m.id);
-        this.scores = m.scores;
-        this.lives = m.lives;
-        if (p) { p.fallen = true; this.fallFx(p, m.to); }
-        this.ui.onScore(this);
-        break;
-      }
       case 'rm':
         this.pieces = this.pieces.filter((p) => p.id !== m.id);
         break;
@@ -372,7 +355,11 @@ export class Match {
         this.phase = 'over';
         this.hang = null;
         this.scores = m.r.scores || this.scores;
-        setTimeout(() => this.alive && this.ui.onOver(this, m.r), 700);
+        if (m.r.fell) {
+          const p = this.pieces.find((q) => q.y > FALL_Y - 40 || Math.abs(q.x) > FALL_X - 100);
+          this.fallFx(p || { x: 0 });
+        }
+        setTimeout(() => this.alive && this.ui.onOver(this, m.r), m.r.fell ? 1500 : 700);
         break;
     }
   }

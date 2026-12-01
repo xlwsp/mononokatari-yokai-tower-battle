@@ -5,7 +5,7 @@ const M = globalThis.Matter;
 const { Engine, Bodies, Body, Composite, Common, Vertices } = M;
 Common.setDecomp(globalThis.decomp);
 
-export const PLATFORM = { w: 640, h: 40 };      // 上面が y=0
+export const PLATFORM = { w: 540, h: 40 };      // 上面が y=0
 export const FALL_Y = 150;                      // 重心がここより下 = 土台から落ちた
 export const FALL_X = 760;
 export const DEFAULT_SPAWN = -300;              // 吊り下げ位置(重心)の一番低い高さ
@@ -21,7 +21,7 @@ const DENSITY = 0.0018;
 // 11段。段ごとに大きさ(最大辺)と点数が決まっていて、どの妖怪がどの段に来るかは試合ごとに変わる
 export const TIER_SIZE = [78, 98, 120, 144, 170, 198, 228, 260, 294, 330, 368];
 export const TIERS = TIER_SIZE.length;
-export const SPAWN_TIERS = 4;                   // 落とせるのは下から4段まで
+export const SPAWN_TIERS = 7;                   // 落とせるのは下から7段まで (上の段ほど出にくい)
 export const tierValue = (t) => 2 ** (t + 1);   // 2, 4, 8, … 2048
 
 const BASE = {};
@@ -90,7 +90,7 @@ export const chainDef = (chain, tier) => getDef(chain[tier] + '@' + tier);
 
 /** 次に落とす妖怪: 小さい段ほど出やすい */
 export function randomSpawnDef(chain, rng = Math.random) {
-  const w = [4, 3, 2.2, 1.4];
+  const w = [4, 3.2, 2.5, 1.8, 1.1, 0.6, 0.3];
   let r = rng() * w.reduce((a, b) => a + b, 0);
   for (let t = 0; t < SPAWN_TIERS; t++) { r -= w[t]; if (r <= 0) return chainDef(chain, t); }
   return chainDef(chain, 0);

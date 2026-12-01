@@ -85,5 +85,6 @@ function evaluate(snap, def, x, y, steps, chain) {
     const d = Math.hypot(a.position.x - b.position.x, a.position.y - b.position.y);
     if (d < (a.def.radius + b.def.radius) * 1.6) seeds += a.def.value * 0.3;
   }
-  return gained * 3 - lost * 6 - risk + seeds + top * 0.02;
+  if (lost) return -100000 + gained;        // 落としたら負け
+  return gained * 3 - risk * 3 + seeds + top * 0.02;
 }

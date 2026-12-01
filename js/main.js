@@ -1,7 +1,7 @@
 // 画面遷移・入力・ループ
 import { loadAll, BG_IDS } from './assets.js';
-import { prepareDefs, makeChain, chainDef, TIERS } from './world.js';
-import { Match, VW, MOVES_EACH, SOLO_LIVES } from './game.js';
+import { prepareDefs, makeChain, chainDef, TIERS, SPAWN_TIERS } from './world.js';
+import { Match, VW } from './game.js';
 import { Net, normalizeWord } from './net.js';
 import { sfx, unlockAudio, isMuted, setMuted } from './sound.js';
 
@@ -93,7 +93,7 @@ const ui = {
     } else {
       const [a, b] = r.scores;
       stats = `${m.players[0].name} ${a}点 ・ ${m.players[1].name} ${b}点`;
-      sub = `いちばんの進化は「${bestName}」`;
+      sub = r.fell ? `${m.players[r.loser].name}が 落としちゃった` : `いちばんの進化は「${bestName}」`;
       if (r.winner < 0) { title = '引き分け'; seal = '分'; sfx.win(); }
       else if (me == null) { title = `${m.players[r.winner].name}の勝ち！`; seal = '勝'; sfx.win(); }
       else if (r.winner === me) { title = 'あなたの勝ち！'; seal = '勝'; sfx.win(); }
@@ -126,9 +126,9 @@ function renderScores(m, bump) {
     card.classList.toggle('dim', !m.solo && m.cur !== i);
   }
   if (m.solo) {
-    $('#movesLabel').textContent = '魂';
-    $('#movesVal').textContent = '●'.repeat(Math.max(0, m.lives)) + '○'.repeat(SOLO_LIVES - Math.max(0, m.lives));
-    $('#movesUnit').textContent = '';
+    $('#movesLabel').textContent = '最高';
+    $('#movesVal').textContent = localStorage.getItem('soloBest') || 0;
+    $('#movesUnit').textContent = '点';
   } else {
     $('#movesLabel').textContent = 'のこり';
     $('#movesVal').textContent = m.movesLeft();
@@ -142,7 +142,7 @@ function buildChainStrip(chain) {
   for (let t = 0; t < TIERS; t++) {
     const d = chainDef(chain, t);
     const el = document.createElement('div');
-    el.className = 'ch' + (t < 4 ? ' seen' : '');
+    el.className = 'ch' + (t < SPAWN_TIERS ? ' seen' : '');
     el.dataset.tier = t;
     el.title = `${d.name} (${d.value}点)`;
     const im = document.createElement('img');
@@ -363,16 +363,20 @@ function worldX(e) {
   const r = canvas.getBoundingClientRect();
   return (e.clientX - r.left) / scale - VW / 2;
 }
-canvas.addEventListener('pointerdown', (e) => {
-  if (!match || paused) return;
+// 画面のどこを触っても (ゲーム画面の外の黒い余白でも) 操作できるよう、window で受ける。
+// 指やマウスが外に出ても pointerup を取りこぼさないので、操作が固まらない
+function playing() { return match && !paused && screen === 'game' && $('#result').hidden && $('#pause').hidden; }
+window.addEventListener('pointerdown', (e) => {
+  if (!playing() || e.target.closest('button, .overlay, input')) return;
   unlockAudio();
-  canvas.setPointerCapture?.(e.pointerId);
+  if (match.input.id !== null) match.pointerCancel(match.input.id);   // 取りこぼした前の指は捨てる
   match.pointerDown(e.pointerId, worldX(e));
   if (match.input.id === e.pointerId) $('#hint').classList.remove('show');
 });
-canvas.addEventListener('pointermove', (e) => match && !paused && match.pointerMove(e.pointerId, worldX(e)));
-canvas.addEventListener('pointerup', (e) => match && !paused && match.pointerUp(e.pointerId));
-canvas.addEventListener('pointercancel', (e) => match?.pointerCancel(e.pointerId));
+window.addEventListener('pointermove', (e) => playing() && match.pointerMove(e.pointerId, worldX(e)));
+window.addEventListener('pointerup', (e) => match && (playing() ? match.pointerUp(e.pointerId) : match.pointerCancel(e.pointerId)));
+window.addEventListener('pointercancel', (e) => match?.pointerCancel(e.pointerId));
+window.addEventListener('blur', () => match && match.input.id !== null && match.pointerCancel(match.input.id));
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
