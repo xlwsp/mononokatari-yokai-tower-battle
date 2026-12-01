@@ -292,13 +292,90 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: linear-gradient(180deg, #2a1636, #150a22); border-radius: 4px;
   box-shadow: inset 0 0 0 1px var(--rc), 0 0 14px color-mix(in srgb, var(--rc) 35%, transparent);
 }
+.rank-badge { align-items: center; padding: 6px 18px 8px 10px; }
+.rank-badge .emblem { flex: none; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--rc) 60%, transparent)); }
+.rank-badge .rb-text { display: flex; flex-direction: column; line-height: 1.15; }
 .rank-badge b { font-family: var(--brush); font-weight: 400; font-size: 22px; color: var(--rc); letter-spacing: .08em; text-shadow: 0 0 8px color-mix(in srgb, var(--rc) 60%, transparent); }
 .rank-badge span { font-size: 13px; color: var(--washi); }
 .rank-badge i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--rc); }
-.rank-change { font-size: 14px; font-weight: 700; color: #7a5a40; text-align: center; margin-top: -6px; }
-.rank-change:empty { display: none; }
-.rank-change.up { color: #b3261e; }
-.rank-change.down { color: #4a4a7a; }
+/* ランクマッチの札は金縁で目立たせる */
+.btn.btn-rank { filter: drop-shadow(0 0 10px rgba(244,220,149,.45)); }
+.btn.btn-rank em { background: linear-gradient(180deg, #f4dc95, #b8862e); color: #3a1c08; }
+
+/* 結果のランクゲージ */
+.rank-gauge {
+  --rc: var(--kin);
+  width: 94%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: -4px 0 4px;
+  background: linear-gradient(180deg, #23122f, #120819); border-radius: 6px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rc) 70%, transparent), 0 4px 10px rgba(0,0,0,.35);
+}
+.rg-emblem { flex: none; width: 56px; height: 56px; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--rc) 60%, transparent)); }
+.rank-gauge.flash.rg-promo .rg-emblem { animation: embPop .6s; }
+@keyframes embPop { 30% { scale: 1.35; filter: brightness(1.8) drop-shadow(0 0 16px var(--rc)); } }
+.rg-body { flex: 1; min-width: 0; }
+.rg-head { display: flex; justify-content: space-between; align-items: baseline; }
+.rg-name { font-family: var(--brush); font-weight: 400; font-size: 20px; color: var(--rc); letter-spacing: .06em; text-shadow: 0 0 8px color-mix(in srgb, var(--rc) 50%, transparent); }
+.rg-delta { font-weight: 700; font-size: 15px; color: var(--washi); }
+.rank-gauge.up .rg-delta { color: #7dffb0; }
+.rank-gauge.down .rg-delta { color: #ff7d7d; }
+.rg-bar { position: relative; height: 10px; margin: 5px 0 4px; border-radius: 5px; overflow: hidden; background: rgba(255,255,255,.1); box-shadow: inset 0 1px 2px rgba(0,0,0,.6); }
+.rg-bar i { position: absolute; top: 0; bottom: 0; left: 0; }
+.rg-fill { background: linear-gradient(180deg, color-mix(in srgb, var(--rc) 100%, #fff 35%), var(--rc)); box-shadow: 0 0 8px var(--rc); }
+.rg-ghost { z-index: 1; }
+.rank-gauge.up .rg-ghost { background: rgba(125,255,176,.85); box-shadow: 0 0 10px #7dffb0; }
+.rank-gauge.down .rg-ghost { background: rgba(255,90,90,.75); }
+.rg-foot { display: flex; justify-content: space-between; font-size: 11px; color: rgba(242,229,198,.7); }
+.rg-foot b { color: var(--washi); font-size: 13px; }
+.rg-msg { font-weight: 700; color: var(--rc); }
+.rank-gauge.flash.rg-promo { animation: rgPromo .9s; }
+.rank-gauge.flash.rg-demo { animation: rgDemo .6s; }
+@keyframes rgPromo { 0% { box-shadow: inset 0 0 0 1px var(--rc), 0 0 0 0 var(--rc); } 30% { box-shadow: inset 0 0 0 2px #fff, 0 0 30px 6px var(--rc); scale: 1.05; } }
+@keyframes rgDemo { 20%, 60% { translate: -5px 0; } 40%, 80% { translate: 5px 0; } }
+
+/* ---------- 昇格演出 ---------- */
+.promo {
+  --rc: var(--kin);
+  position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--rc) 30%, #0b0514) 0%, rgba(8,3,18,.92) 60%);
+  overflow: hidden; cursor: pointer;
+}
+.promo > * { position: relative; }
+.promo-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.promo.play .promo-flash { animation: pFlash .7s .2s ease-out both; }
+@keyframes pFlash { 0% { opacity: 0; } 15% { opacity: .9; } 100% { opacity: 0; } }
+.promo-rays {
+  position: absolute; left: 50%; top: 42%; width: 760px; height: 760px; margin: -380px 0 0 -380px; border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--rc) 55%, transparent) 0deg 6deg, transparent 6deg 18deg);
+  mask: radial-gradient(circle, #000 10%, transparent 62%); -webkit-mask: radial-gradient(circle, #000 10%, transparent 62%);
+  opacity: 0;
+}
+.promo.play .promo-rays { animation: pRaysIn .6s .2s both, spin 14s linear infinite; }
+.promo.big .promo-rays { background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--rc) 70%, #fff 10%) 0deg 5deg, transparent 5deg 12deg); }
+@keyframes pRaysIn { from { opacity: 0; scale: .3; } to { opacity: 1; scale: 1; } }
+@keyframes spin { to { rotate: 360deg; } }
+.promo-sparks { position: absolute; left: 50%; top: 42%; width: 0; height: 0; }
+.promo-sparks i {
+  position: absolute; width: var(--s); height: var(--s); margin: calc(var(--s) / -2); rotate: 45deg;
+  background: #fff; box-shadow: 0 0 10px var(--rc), 0 0 4px #fff; opacity: 0;
+}
+.promo.play .promo-sparks i { animation: pSpark 1.4s var(--d) cubic-bezier(.1,.8,.3,1) both; }
+@keyframes pSpark { 0% { opacity: 1; transform: translate(0, 0) scale(1.4); } 100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 60px)) scale(.3); } }
+.promo-emblem { margin-top: -6%; filter: drop-shadow(0 0 24px var(--rc)); }
+.promo.play .promo-emblem { animation: pEmb .9s cubic-bezier(.2, 1.6, .4, 1) both, pFloat 2.6s 1s ease-in-out infinite; }
+.promo.big.play .promo-emblem { animation: pEmbBig 1.3s cubic-bezier(.2, 1.4, .4, 1) both, pFloat 2.6s 1.3s ease-in-out infinite; }
+@keyframes pEmb { 0% { opacity: 0; scale: 3; filter: blur(8px) brightness(3); } 60% { opacity: 1; filter: blur(0) brightness(1.6) drop-shadow(0 0 30px var(--rc)); } 100% { scale: 1; } }
+@keyframes pEmbBig { 0% { opacity: 0; scale: .2; rotate: -200deg; filter: brightness(4); } 55% { opacity: 1; scale: 1.25; rotate: 10deg; filter: brightness(2) drop-shadow(0 0 40px var(--rc)); } 100% { scale: 1; rotate: 0deg; } }
+@keyframes pFloat { 50% { translate: 0 -8px; } }
+.promo-title { margin-top: 10px; font-family: var(--brush); font-size: 26px; letter-spacing: .3em; color: var(--washi); text-shadow: 0 0 12px var(--rc); }
+.promo-name { font-family: var(--brush); font-size: 46px; letter-spacing: .1em; color: var(--rc); text-shadow: 0 0 18px var(--rc), 0 3px 0 rgba(0,0,0,.6); }
+.promo.play .promo-title { animation: pText .5s .7s both; }
+.promo.play .promo-name { animation: pName .6s .85s cubic-bezier(.2, 1.6, .4, 1) both; }
+.promo.big.play .promo-title { animation-delay: 1s; }
+.promo.big.play .promo-name { animation-delay: 1.15s; font-size: 54px; }
+@keyframes pText { from { opacity: 0; letter-spacing: 1em; } }
+@keyframes pName { from { opacity: 0; scale: 1.8; } }
+.promo-tap { position: absolute; bottom: 12%; font-size: 12px; color: rgba(242,229,198,.6); }
+.promo.play .promo-tap { animation: fade 1s 1.8s both; }
 
 /* ---------- オーバーレイ ---------- */
 .overlay {

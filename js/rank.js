@@ -69,3 +69,79 @@ export function makeBot(rp) {
     level: rp < DIVS * PER ? 'easy' : 'normal',
   };
 }
+
+// ---------- ランクのバッジ (SVG) ----------
+// 上のランクほど 翼・冠・光輪 などが増えて豪華になる
+const PAL = [
+  ['#f0b98a', '#b8662f', '#5e2c12'],   // ブロンズ
+  ['#ffffff', '#aeb8c6', '#4f5a6a'],   // シルバー
+  ['#fff1b0', '#e0ad35', '#7a4d08'],   // ゴールド
+  ['#e0fff8', '#55d0bb', '#17605f'],   // プラチナ
+  ['#eef8ff', '#6fb6ff', '#203f96'],   // ダイヤ
+  ['#f6e3ff', '#b06bff', '#3e137a'],   // マスター
+  ['#fffbe8', '#ffd25a', '#b8321e'],   // 仙人
+];
+const MARK = ['銅', '銀', '金', '白', '剛', '極', '仙'];
+let uid = 0;
+
+export function emblemSVG(tier, div = 0, size = 64) {
+  const [hi, mid, lo] = PAL[tier];
+  const id = 'em' + (++uid);
+  const g = `url(#${id}g)`, w = `url(#${id}w)`;
+  let s = `<svg class="emblem t${tier}" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true"><defs>`
+    + `<linearGradient id="${id}g" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="${hi}"/><stop offset=".55" stop-color="${mid}"/><stop offset="1" stop-color="${lo}"/></linearGradient>`
+    + `<linearGradient id="${id}w" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${hi}"/><stop offset="1" stop-color="${mid}"/></linearGradient>`
+    + `</defs>`;
+  // 光の筋 (ダイヤ以上)
+  if (tier >= 4) {
+    s += `<g class="em-rays" opacity="${tier >= 6 ? 0.9 : 0.55}">`;
+    const n = tier >= 6 ? 16 : 12;
+    for (let i = 0; i < n; i++) s += `<path d="M50 50 L${50 + 48 * Math.cos((i / n) * 6.283 - 0.08)} ${50 + 48 * Math.sin((i / n) * 6.283 - 0.08)} L${50 + 48 * Math.cos((i / n) * 6.283 + 0.08)} ${50 + 48 * Math.sin((i / n) * 6.283 + 0.08)}Z" fill="${hi}"/>`;
+    s += `</g>`;
+  }
+  // 翼 (シルバー以上・ランクが上がるほど大きく)
+  if (tier >= 1) {
+    const k = [0, 0.75, 0.85, 0.92, 1, 1.05, 1.1][tier];
+    const wing = (dir) => {
+      const t = (x, y) => `${50 + dir * (x - 50) * k} ${y}`;
+      let p = `M${t(36, 34)} C${t(18, 28)} ${t(6, 34)} ${t(2, 46)} C${t(10, 44)} ${t(14, 46)} ${t(16, 50)} C${t(8, 52)} ${t(6, 58)} ${t(6, 64)} C${t(14, 58)} ${t(20, 60)} ${t(24, 62)} C${t(20, 68)} ${t(22, 74)} ${t(26, 78)} C${t(30, 70)} ${t(36, 66)} ${t(40, 64)} Z`;
+      return `<path d="${p}" fill="${w}" stroke="${lo}" stroke-width="2" stroke-linejoin="round"/>`;
+    };
+    s += wing(-1) + wing(1);
+  }
+  // 冠 (ゴールド以上)
+  if (tier >= 2) {
+    s += `<path d="M34 22 L38 6 L44 16 L50 2 L56 16 L62 6 L66 22 Z" fill="${g}" stroke="${lo}" stroke-width="2" stroke-linejoin="round"/>`;
+    if (tier >= 4) s += `<circle cx="50" cy="8" r="3" fill="#fff"/>`;
+  }
+  // 本体
+  const body = [
+    'M50 18 L76 27 L73 58 Q68 78 50 90 Q32 78 27 58 L24 27 Z',                 // 盾
+    'M50 18 L76 27 L73 58 Q68 78 50 90 Q32 78 27 58 L24 27 Z',
+    'M50 18 L76 27 L73 58 Q68 78 50 90 Q32 78 27 58 L24 27 Z',
+    'M50 16 L76 30 L76 62 L50 88 L24 62 L24 30 Z',                             // 六角の宝玉
+    'M50 12 L80 46 L50 92 L20 46 Z',                                           // 菱形の金剛石
+    'M50 10 C60 24 78 30 76 54 C75 74 62 88 50 92 C38 88 25 74 24 54 C22 30 40 24 50 10 Z', // 鬼火の紋
+    'M50 16 C66 16 80 30 80 48 C80 66 66 82 50 82 C34 82 20 66 20 48 C20 30 34 16 50 16 Z', // 宝珠
+  ][tier];
+  s += `<path d="${body}" fill="${g}" stroke="${lo}" stroke-width="3" stroke-linejoin="round"/>`;
+  // 内側の縁と面
+  if (tier === 4) s += `<path d="M50 12 L50 92 M20 46 L80 46 M35 29 L50 46 L65 29" stroke="${hi}" stroke-width="1.5" fill="none" opacity=".7"/>`;
+  else s += `<path d="${body}" fill="none" stroke="${hi}" stroke-width="1.5" opacity=".6" transform="translate(50 52) scale(.82) translate(-50 -52)"/>`;
+  if (tier === 5) s += `<path d="M30 30 L22 14 L38 24 Z M70 30 L78 14 L62 24 Z" fill="${g}" stroke="${lo}" stroke-width="2"/>`;   // 角
+  if (tier === 6) {
+    s += `<ellipse cx="50" cy="12" rx="22" ry="5" fill="none" stroke="${mid}" stroke-width="3"/>`;   // 光輪
+    s += `<path d="M14 84 C10 76 20 70 26 74 C28 66 40 66 42 74 C46 68 58 68 60 76 C64 70 76 70 76 78 C84 76 90 84 84 90 L18 92 C12 92 10 88 14 84 Z" fill="#fff" stroke="${mid}" stroke-width="2"/>`; // 雲
+  }
+  // 漢字
+  const ty = tier === 4 ? 58 : tier === 6 ? 58 : 62;
+  s += `<text x="50" y="${ty}" text-anchor="middle" font-family="Yuji Syuku, serif" font-size="${tier === 4 ? 24 : 28}" fill="${lo}" stroke="${hi}" stroke-width=".8" paint-order="stroke">${MARK[tier]}</text>`;
+  // 段 (1〜5) を下の点で
+  if (tier < 6 && div) {
+    for (let i = 0; i < 5; i++) {
+      const x = 50 + (i - 2) * 9;
+      s += `<path d="M${x} 93 l3.5 3.5 l-3.5 3.5 l-3.5 -3.5 Z" fill="${i < div ? hi : 'rgba(0,0,0,.35)'}" stroke="${lo}" stroke-width="1"/>`;
+    }
+  }
+  return s + '</svg>';
+}

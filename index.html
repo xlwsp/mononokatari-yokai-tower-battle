@@ -68,6 +68,7 @@
     <h2 class="screen-title"><small>モノノカタリ</small>妖怪タワーバトル</h2>
     <div class="rank-badge"></div>
     <div class="btns">
+      <button class="btn btn-rank" data-online="rank"><em>段</em>ランクマッチ</button>
       <button class="btn" data-go="solo"><em>壱</em>ひとりで</button>
       <button class="btn" data-go="local"><em>弐</em>ふたりで対戦</button>
       <button class="btn" data-go="cpu"><em>参</em>CPUと対戦</button>
@@ -95,9 +96,7 @@
     <div class="art-bg"></div>
     <div class="onibi"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <h2 class="screen-title">オンライン対戦</h2>
-    <div class="rank-badge"></div>
     <div class="btns">
-      <button class="btn" data-online="rank"><em>段</em>ランクマッチ</button>
       <button class="btn" data-go="pass"><em>合</em>合言葉で対戦</button>
       <button class="btn" data-online="random"><em>辻</em>ランダムマッチ</button>
       <button class="btn" data-online="create"><em>部</em>部屋をつくる</button>
@@ -179,10 +178,28 @@
       <div id="resultTitle" class="panel-title big"></div>
       <div id="resultSub" class="panel-sub"></div>
       <div id="resultStats" class="stats"></div>
-      <div id="resultRank" class="rank-change"></div>
+      <div id="rankGauge" class="rank-gauge" hidden>
+        <div class="rg-emblem"></div>
+        <div class="rg-body">
+          <div class="rg-head"><b class="rg-name"></b><span class="rg-delta"></span></div>
+          <div class="rg-bar"><i class="rg-ghost"></i><i class="rg-fill"></i></div>
+          <div class="rg-foot"><span class="rg-msg"></span><span><b class="rg-pts">0</b>/100</span></div>
+        </div>
+      </div>
       <button id="btnAgain" class="btn">もういちど</button>
       <button id="btnToMenu" class="btn btn-sub">メニューへ</button>
     </div>
+  </div>
+
+  <!-- 昇格演出 -->
+  <div id="promo" class="promo" hidden>
+    <div class="promo-flash"></div>
+    <div class="promo-rays"></div>
+    <div class="promo-sparks"></div>
+    <div class="promo-emblem"></div>
+    <div class="promo-title">昇 格</div>
+    <div class="promo-name"></div>
+    <div class="promo-tap">タップで とじる</div>
   </div>
 
   <div id="toast" hidden></div>

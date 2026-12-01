@@ -4,7 +4,7 @@ import { prepareDefs, makeChain, chainDef, TIERS, SPAWN_TIERS } from './world.js
 import { Match, VW } from './game.js';
 import { Net, normalizeWord } from './net.js';
 import { sfx, unlockAudio, isMuted, setMuted } from './sound.js';
-import { getRP, rankOf, botEligible, beginRanked, finishRanked, describeChange, makeBot } from './rank.js';
+import { getRP, rankOf, botEligible, beginRanked, finishRanked, makeBot, emblemSVG } from './rank.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#game');
@@ -24,7 +24,7 @@ window.__match = () => match;
 
 function show(name) {
   screen = name;
-  if (name === 'online' || name === 'menu') updateRankBadges();
+  if (name === 'menu') updateRankBadges();
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === 'scr-' + name));
   $('#hud').hidden = name !== 'game';
   $('#pause').hidden = true;
@@ -101,7 +101,7 @@ const ui = {
       else if (r.winner === me) { title = 'あなたの勝ち！'; seal = '勝'; sfx.win(); }
       else { title = 'あなたの負け…'; seal = '負'; sfx.lose(); }
     }
-    $('#resultRank').textContent = '';
+    $('#rankGauge').hidden = true;
     if (session?.ranked) {
       const outcome = r.winner < 0 ? 'draw' : r.winner === me ? 'win' : 'lose';
       showRankChange(finishRanked(outcome));
@@ -163,10 +163,79 @@ function buildChainStrip(chain) {
   }
 }
 
+// ランクの増減をゲージでアニメーション表示 (段をまたぐときは 満タン→昇格 / 空→降格 の演出)
 function showRankChange(res) {
-  const el = $('#resultRank');
-  el.textContent = describeChange(res);
-  el.className = 'rank-change' + (res && res.delta > 0 ? ' up' : res && res.delta < 0 ? ' down' : '');
+  const g = $('#rankGauge');
+  if (!res) { g.hidden = true; return; }
+  g.hidden = false;
+  const q = (s) => g.querySelector(s);
+  const up = res.delta > 0, down = res.delta < 0;
+  g.className = 'rank-gauge' + (up ? ' up' : down ? ' down' : '');
+  q('.rg-delta').textContent = (up ? '+' : '') + res.delta + 'p';
+  q('.rg-msg').textContent = '';
+  const startDiv = Math.floor(res.before / 100);
+  const paint = (v) => {
+    const r = rankOf(Math.round(v));
+    const pct = r.tier >= 6 ? Math.min(100, r.pts) : r.pts;
+    g.style.setProperty('--rc', r.color);
+    q('.rg-name').textContent = r.label;
+    if (q('.rg-emblem').dataset.l !== r.label) { q('.rg-emblem').innerHTML = emblemSVG(r.tier, r.div, 56); q('.rg-emblem').dataset.l = r.label; }
+    q('.rg-pts').textContent = r.pts;
+    q('.rg-fill').style.width = pct + '%';
+    // ghost: 増えた (or 減った) ぶんを別の色で見せる。段が変わったら新しい段の中だけ
+    const sameDiv = Math.floor(v / 100) === startDiv;
+    const from = sameDiv ? rankOf(res.before).pts : (up ? 0 : 100);
+    const lo = Math.min(from, pct), hi = Math.max(from, pct);
+    q('.rg-ghost').style.left = lo + '%';
+    q('.rg-ghost').style.width = (hi - lo) + '%';
+    return r;
+  };
+  let last = paint(res.before);
+  cancelAnimationFrame(showRankChange.raf);
+  const t0 = performance.now() + 900;     // 結果パネルが開いてから動かす
+  const dur = 1100;
+  const step = (now) => {
+    const k = Math.max(0, Math.min(1, (now - t0) / dur));
+    const e = 1 - (1 - k) ** 3;
+    const r = paint(res.before + (res.after - res.before) * e);
+    if (r.label !== last.label) {
+      const promo = res.after > res.before;
+      q('.rg-msg').textContent = promo ? `${r.label}に 昇格！` : `${r.label}に 降格…`;
+      g.classList.remove('flash'); void g.offsetWidth; g.classList.add('flash', promo ? 'rg-promo' : 'rg-demo');
+      if (promo) { const big = r.tier !== last.tier; setTimeout(() => showPromo(r, big), 350); }
+      else sfx.lose();
+    }
+    last = r;
+    if (k < 1) showRankChange.raf = requestAnimationFrame(step);
+  };
+  showRankChange.raf = requestAnimationFrame(step);
+}
+
+// 昇格の演出。ランクの色が変わる (ブロンズ→シルバー など) ときは さらに派手に
+function showPromo(r, big) {
+  const el = $('#promo');
+  el.style.setProperty('--rc', r.color);
+  el.classList.toggle('big', big);
+  el.querySelector('.promo-emblem').innerHTML = emblemSVG(r.tier, r.div, big ? 200 : 170);
+  el.querySelector('.promo-title').textContent = big ? 'ランク アップ' : '昇 格';
+  el.querySelector('.promo-name').textContent = r.label;
+  const sp = el.querySelector('.promo-sparks');
+  sp.innerHTML = '';
+  const n = big ? 46 : 26;
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement('i');
+    const a = Math.random() * Math.PI * 2, d = 120 + Math.random() * (big ? 260 : 170);
+    s.style.setProperty('--x', Math.cos(a) * d + 'px');
+    s.style.setProperty('--y', Math.sin(a) * d + 'px');
+    s.style.setProperty('--d', (0.15 + Math.random() * 0.5).toFixed(2) + 's');
+    s.style.setProperty('--s', (4 + Math.random() * 8).toFixed(1) + 'px');
+    sp.appendChild(s);
+  }
+  el.hidden = false;
+  el.classList.remove('play'); void el.offsetWidth; el.classList.add('play');
+  sfx.promo(big);
+  clearTimeout(showPromo.t);
+  showPromo.t = setTimeout(() => (el.hidden = true), big ? 4200 : 3000);
 }
 
 function updateRankBadges() {
@@ -174,7 +243,7 @@ function updateRankBadges() {
   const r = rankOf(rp);
   document.querySelectorAll('.rank-badge').forEach((el) => {
     el.style.setProperty('--rc', r.color);
-    el.innerHTML = `<b>${r.label}</b><span>${r.pts}p</span><i style="width:${r.tier >= 6 ? 100 : r.pts}%"></i>`;
+    el.innerHTML = `${emblemSVG(r.tier, r.div, 54)}<div class="rb-text"><b>${r.label}</b><span>${r.pts}p</span></div><i style="width:${r.tier >= 6 ? 100 : r.pts}%"></i>`;
   });
 }
 
@@ -280,7 +349,7 @@ function onDisconnect() {
   const over = !match || match.phase === 'over';
   net?.close();
   net = null;
-  if (screen !== 'game') { show('online'); toast('接続が切れました'); return; }
+  if (screen !== 'game') { show(session?.ranked ? 'menu' : 'online'); toast('接続が切れました'); return; }
   if (!over) {
     match.phase = 'over';
     match.hang = null;
@@ -288,7 +357,7 @@ function onDisconnect() {
     $('#resultTitle').textContent = session.ranked ? 'あなたの勝ち！' : '接続が切れました';
     $('#resultSub').textContent = 'あいてが いなくなりました';
     $('#resultStats').textContent = '';
-    $('#resultRank').textContent = '';
+    $('#rankGauge').hidden = true;
     if (session.ranked) showRankChange(finishRanked('win'));
     $('#result').hidden = false;
   } else {
@@ -359,7 +428,7 @@ async function doRankMatch() {
   const rp = getRP();
   let botTimer = null;
   const r = rankOf(rp);
-  waitScreen('ランクマッチ', `${r.label} ${r.pts}p ・ あいてを さがしています…`, () => { clearTimeout(botTimer); n.cancel(); });
+  waitScreen('ランクマッチ', `${r.label} ${r.pts}p ・ あいてを さがしています…`, () => { clearTimeout(botTimer); n.cancel(); }, 'menu');
   if (botEligible(rp)) {
     // ブロンズ・シルバーは しばらく見つからなければ bot と対戦
     botTimer = setTimeout(() => {
@@ -380,7 +449,7 @@ async function doRankMatch() {
     clearTimeout(botTimer);
     if (n.cancelled) return;
     n.cancel();
-    show('online');
+    show('menu');
     toast('つながりませんでした: ' + e.message, 3500);
   }
 }
@@ -438,7 +507,9 @@ async function doPassword() {
 }
 
 let cancelWait = null;
-function waitScreen(title, status, onCancel) {
+let waitBack = 'online';
+function waitScreen(title, status, onCancel, back = 'online') {
+  waitBack = back;
   $('#waitTitle').textContent = title;
   $('#roomCode').textContent = '';
   $('#waitStatus').textContent = status;
@@ -498,7 +569,7 @@ onBtn('#btnJoin', doJoin);
 onBtn('#btnPass', doPassword);
 $('#passInput').addEventListener('keydown', (e) => e.key === 'Enter' && doPassword());
 $('#codeInput').addEventListener('keydown', (e) => e.key === 'Enter' && doJoin());
-onBtn('#btnCancelWait', () => { cancelWait?.(); cancelWait = null; show('online'); });
+onBtn('#btnCancelWait', () => { cancelWait?.(); cancelWait = null; show(waitBack); });
 
 onBtn('#btnPause', () => {
   if (!match) return;
@@ -532,6 +603,7 @@ const muteBtn = $('#btnMute');
 muteBtn.classList.toggle('off', isMuted());
 onBtn('#btnMute', () => { setMuted(!isMuted()); muteBtn.classList.toggle('off', isMuted()); sfx.click(); });
 
+$('#promo').addEventListener('click', () => { $('#promo').hidden = true; });
 $('#scr-title').addEventListener('click', () => { unlockAudio(); sfx.click(); show('menu'); });
 
 // ---------- ループ ----------
