@@ -56,17 +56,17 @@ export const sfx = {
 
 // ---------- BGM (音声ファイル) ----------
 // ブラウザは 画面を一度タップするまで 音を出せないので、want だけ覚えておいて unlock 後に鳴らす
-const TRACKS = { title: 'assets/bgm/title.m4a' };
+const TRACKS = { title: 'assets/bgm/title.m4a', battle: 'assets/bgm/battle.m4a' };
 const BGM_VOL = 0.45;
-let bgmEl = null, bgmWant = null, bgmFade = null, bgmUnlocked = false;
+let bgmEl = null, bgmWant = null, bgmUnlocked = false;
 
 function fadeTo(el, vol, ms, then) {
-  clearInterval(bgmFade);
+  clearInterval(el._fade);
   const from = el.volume, t0 = performance.now();
-  bgmFade = setInterval(() => {
+  el._fade = setInterval(() => {
     const k = Math.min(1, (performance.now() - t0) / ms);
     el.volume = from + (vol - from) * k;
-    if (k >= 1) { clearInterval(bgmFade); then?.(); }
+    if (k >= 1) { clearInterval(el._fade); then?.(); }
   }, 30);
 }
 
@@ -74,7 +74,8 @@ function bgmSync() {
   const want = muted || document.hidden || !bgmUnlocked ? null : bgmWant;
   if (want) {
     if (!bgmEl || bgmEl.dataset.track !== want) {
-      bgmEl?.pause();
+      const old = bgmEl;                     // 前の曲は フェードアウトしてから止める
+      if (old) fadeTo(old, 0, 500, () => old.pause());
       bgmEl = new Audio(TRACKS[want]);
       bgmEl.dataset.track = want;
       bgmEl.loop = true;

@@ -26,7 +26,7 @@ window.__net = () => net;
 function show(name) {
   screen = name;
   if (name === 'menu') updateRankBadges();
-  if (name === 'game') bgm.stop(); else bgm.play('title');
+  bgm.play(name === 'game' ? 'battle' : 'title');
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === 'scr-' + name));
   $('#hud').hidden = name !== 'game';
   $('#pause').hidden = true;
