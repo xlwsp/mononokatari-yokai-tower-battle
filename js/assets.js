@@ -3,7 +3,7 @@ import { PIECES } from './pieces-data.js';
 
 export const IMG = {};
 export const BG_IDS = ['bg01', 'bg02', 'bg03', 'bg04', 'bg05', 'bg06', 'bg07', 'bg08'];
-export const DECO_IDS = ['hana1', 'hana2', 'kusa', 'ki1', 'ki2', 'ki3', 'isi'];
+export const STAGE_IDS = ['dai1', 'dai2'];
 
 function load(key, src) {
   return new Promise((resolve) => {
@@ -17,7 +17,7 @@ function load(key, src) {
 export async function loadAll(onProgress) {
   const jobs = [
     ...PIECES.map(p => [p.id, p.img]),
-    ...DECO_IDS.map(d => ['deco:' + d, `assets/deco/${d}.webp`]),
+    ...STAGE_IDS.map(d => ['stage:' + d, `assets/stage/${d}.webp`]),
     ...BG_IDS.map(b => ['bg:' + b, `assets/bg/${b}.webp`]),
   ];
   let done = 0;

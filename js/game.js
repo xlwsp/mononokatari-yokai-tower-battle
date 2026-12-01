@@ -455,7 +455,7 @@ export class Match {
     drawBackground(ctx, this.bg, VH, this.camY);
     ctx.save();
     ctx.translate(VW / 2, -this.camY);
-    drawStageBack(ctx);
+    drawStage(ctx, this.bg);
     for (const p of this.pieces) {
       // 生まれたての進化はぽよんと大きくなる
       const age = p.born != null ? this.time - p.born : 9;
@@ -476,7 +476,6 @@ export class Match {
       drawPiece(ctx, h.def, h.x, h.y, h.angle, this.players[this.cur].color);
     }
     if (DEBUG && this.authority) drawDebug(ctx, this.pieces);
-    drawStageFront(ctx);
     for (const f of this.fx) drawFx(ctx, f);
     ctx.restore();
   }
@@ -573,53 +572,18 @@ export function drawBackground(ctx, bgId, VH, camY) {
   }
 }
 
-function deco(ctx, id, cx, bottom, w) {
-  const img = IMG['deco:' + id];
+// 土台の絵。上面 (乗る面) の高さと左右の端を 画像のピクセルで持っておき、当たり判定の土台にぴったり重ねる
+const STAGES = {
+  dai1: { surf: 63, left: 112, right: 1014 },   // 朱塗りの社
+  dai2: { surf: 79, left: 131, right: 972 },    // 苔むした石の台
+};
+function stageId(bg) { return (parseInt(String(bg).replace(/\D/g, ''), 10) || 0) % 2 ? 'dai1' : 'dai2'; }
+
+function drawStage(ctx, bg) {
+  const id = stageId(bg);
+  const img = IMG['stage:' + id], st = STAGES[id];
   if (!img) return;
-  const h = w * img.height / img.width;
-  ctx.drawImage(img, cx - w / 2, bottom - h, w, h);
+  const s = PLATFORM.w / (st.right - st.left);
+  ctx.drawImage(img, -PLATFORM.w / 2 - st.left * s, -st.surf * s, img.width * s, img.height * s);
 }
 
-// 土台の奥側 (岩・台座)。当たり判定なしの飾り
-function drawStageBack(ctx) {
-  const W = PLATFORM.w;
-  const rock = IMG['deco:isi'];
-  if (rock) {
-    const rw = W + 90;
-    ctx.drawImage(rock, -rw / 2, -14, rw, 230);
-  }
-  const x0 = -W / 2, y0 = 0;
-  ctx.save();
-  ctx.fillStyle = '#5a2d1c';
-  roundRect(ctx, x0 - 6, y0 + 6, W + 12, PLATFORM.h + 6, 10);
-  ctx.fill();
-  const wood = ctx.createLinearGradient(0, y0, 0, y0 + PLATFORM.h);
-  wood.addColorStop(0, '#c98b4e');
-  wood.addColorStop(1, '#8a5530');
-  ctx.fillStyle = wood;
-  roundRect(ctx, x0, y0, W, PLATFORM.h, 8);
-  ctx.fill();
-  ctx.fillStyle = '#b3261e';
-  ctx.fillRect(x0, y0 + PLATFORM.h - 12, W, 8);
-  ctx.fillStyle = 'rgba(255,255,255,0.25)';
-  ctx.fillRect(x0 + 6, y0 + 3, W - 12, 3);
-  ctx.restore();
-}
-
-function drawStageFront(ctx) {
-  const W = PLATFORM.w;
-  deco(ctx, 'hana1', -W / 2 + 60, 104, 50);
-  deco(ctx, 'hana2', -60, 112, 46);
-  deco(ctx, 'hana1', 80, 108, 42);
-  deco(ctx, 'hana2', W / 2 - 60, 102, 50);
-}
-
-function roundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
