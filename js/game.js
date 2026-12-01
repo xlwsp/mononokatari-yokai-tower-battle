@@ -16,6 +16,7 @@ export const VW = 720;                 // 論理座標の画面幅
 export const MOVES_EACH = 15;          // 対戦: ひとり何手か
 const TOP_BONUS = 4096;                // 最上段どうしの合体
 const HANG_LIMIT = VW / 2 - 40;
+const Q = Math.PI / 4;                 // 回転ボタン1回 = 45°
 const DT = 1 / 60;
 const DEBUG = /[?&]debug/.test(location.search);
 
@@ -106,7 +107,7 @@ export class Match {
   }
 
   setHang(def) {
-    this.hang = { def, x: 0, tx: 0, y: this.spawnY };
+    this.hang = { def, x: 0, tx: 0, y: this.spawnY, angle: 0, target: 0 };
     this.input.id = null;
   }
 
@@ -122,11 +123,11 @@ export class Match {
     return p;
   }
 
-  drop(x) {
+  drop(x, a = 0) {
     if (this.phase !== 'aim' || !this.hang) return;
     const def = this.hang.def;
     x = clamp(x, -HANG_LIMIT, HANG_LIMIT);
-    const body = buildBody(def, x, this.spawnY, 0);
+    const body = buildBody(def, x, this.spawnY, a);
     addBody(this.engine, body);
     const p = this.addPiece(body);
     this.hang = null;
@@ -137,7 +138,7 @@ export class Match {
     this.landed = false;
     this.lastDropped = body;
     sfx.drop();
-    this.send({ t: 'add', id: p.id, key: def.key, x, y: this.spawnY, a: 0 });
+    this.send({ t: 'add', id: p.id, key: def.key, x, y: this.spawnY, a });
   }
 
   doMerges() {
@@ -253,7 +254,7 @@ export class Match {
     const dx = c.plan.x - h.x;
     if (Math.abs(dx) > 0.5) { h.x += Math.sign(dx) * Math.min(Math.abs(dx), 8); h.tx = h.x; return; }
     if (!c.ready) c.ready = c.t;
-    if (c.t - c.ready > 0.35) this.drop(h.x);
+    if (c.t - c.ready > 0.35) this.drop(h.x, 0);
   }
 
   // ---------- 入力 (手元の人間の番のとき) ----------
@@ -277,10 +278,17 @@ export class Match {
     this.aimDirty = true;
   }
 
+  // 指をはなしても落ちない (落とすボタンで落とす)
   pointerUp(id) {
     if (id !== this.input.id) return;
     this.input.id = null;
-    if (this.isMyTurn()) this.requestDrop();
+  }
+
+  rotate(dir = 1) {
+    if (!this.isMyTurn()) return;
+    this.hang.target += dir * Q;
+    this.aimDirty = true;
+    sfx.rotate();
   }
 
   pointerCancel(id) {
@@ -288,11 +296,13 @@ export class Match {
   }
 
   requestDrop() {
-    const { x } = this.hang;
+    if (!this.isMyTurn()) return;
+    this.input.id = null;
+    const { x, target } = this.hang;
     if (this.authority) {
-      this.drop(x);
+      this.drop(x, target);
     } else {
-      this.send({ t: 'drop', x });
+      this.send({ t: 'drop', x, a: target });
       this.phase = 'wait';
     }
   }
@@ -306,8 +316,8 @@ export class Match {
   onNet(m) {
     if (!this.alive) return;
     if (this.authority) {
-      if (m.t === 'aim' && this.isRemoteTurn()) this.hang.tx = m.x;
-      else if (m.t === 'drop' && this.isRemoteTurn()) this.drop(m.x);
+      if (m.t === 'aim' && this.isRemoteTurn()) { this.hang.tx = m.x; this.hang.target = m.a || 0; }
+      else if (m.t === 'drop' && this.isRemoteTurn()) this.drop(m.x, m.a || 0);
       return;
     }
     const gp = (o) => ({ id: o.id, def: getDef(o.key), x: o.x, y: o.y, a: o.a, tx: o.x, ty: o.y, ta: o.a });
@@ -324,7 +334,7 @@ export class Match {
         this.ui.onTurn(this);
         break;
       case 'aim':
-        if (this.isRemoteTurn()) this.hang.tx = m.x;
+        if (this.isRemoteTurn()) { this.hang.tx = m.x; this.hang.target = m.a || 0; }
         break;
       case 'add':
         this.pieces.push(gp(m));
@@ -396,9 +406,12 @@ export class Match {
       }
     }
     const h = this.hang;
-    if (h && this.players[this.cur].kind === 'remote') h.x += (h.tx - h.x) * 0.35;
+    if (h) {
+      h.angle += (h.target - h.angle) * 0.3;
+      if (this.players[this.cur].kind === 'remote') h.x += (h.tx - h.x) * 0.35;
+    }
     if (this.isMyTurn() && this.aimDirty && this.time - this.lastAimSent > 0.066) {
-      this.send({ t: 'aim', x: Math.round(h.x * 10) / 10 });
+      this.send({ t: 'aim', x: Math.round(h.x * 10) / 10, a: h.target });
       this.lastAimSent = this.time;
       this.aimDirty = false;
     }
@@ -433,7 +446,7 @@ export class Match {
       ctx.lineTo(h.x, 0);
       ctx.stroke();
       ctx.restore();
-      drawPiece(ctx, h.def, h.x, h.y, 0, this.players[this.cur].color);
+      drawPiece(ctx, h.def, h.x, h.y, h.angle, this.players[this.cur].color);
     }
     if (DEBUG && this.authority) drawDebug(ctx, this.pieces);
     drawStageFront(ctx);

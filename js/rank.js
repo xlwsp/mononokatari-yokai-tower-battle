@@ -1,9 +1,12 @@
 // ランク (レート) — この端末の localStorage に保存
 //   ブロンズ1〜5 → シルバー → ゴールド → プラチナ → ダイヤ → マスター (各1〜5) → 仙人
-//   勝ち +20p / 負け -20p、100p で次の段へ昇格 (0p を割ると降格。ブロンズ1 の 0p が底)
+//   勝ち +20p / 負けはランクごとに ブロンズ0・シルバー-5・ゴールド-10・プラチナ-15・ダイヤ-20・マスター-25・仙人-30
+//   100p で次の段へ昇格 (0p を割ると降格。ブロンズ1 の 0p が底)
 export const TIER_NAMES = ['ブロンズ', 'シルバー', 'ゴールド', 'プラチナ', 'ダイヤ', 'マスター'];
 export const TIER_COLORS = ['#c47a45', '#c9d1db', '#f0c44c', '#7fe0d0', '#8fc8ff', '#c48bff', '#ffefb0'];
-export const DELTA = 20;
+export const DELTA = 20;                                // 勝ち
+export const LOSS = [0, 5, 10, 15, 20, 25, 30];         // 負け (ランク帯ごと)
+export const lossFor = (rp) => LOSS[rankOf(rp).tier];
 const PER = 100;
 const DIVS = 5;
 const SENNIN_AT = TIER_NAMES.length * DIVS * PER;   // 3000
@@ -31,7 +34,7 @@ export function rankOf(rp) {
 export function beginRanked() {
   localStorage.removeItem(PENDING);
   const before = getRP();
-  setRP(before - DELTA);
+  setRP(before - lossFor(before));
   localStorage.setItem(PENDING, String(before));
 }
 
@@ -41,9 +44,43 @@ export function finishRanked(outcome) {
   if (p == null) return null;
   localStorage.removeItem(PENDING);
   const before = +p;
-  const after = Math.max(0, before + (outcome === 'win' ? DELTA : outcome === 'lose' ? -DELTA : 0));
+  const after = Math.max(0, before + (outcome === 'win' ? DELTA : outcome === 'lose' ? -lossFor(before) : 0));
   setRP(after);
-  return { before, after, delta: after - before };
+  const title = unlockTitles(after);
+  return { before, after, delta: after - before, title };
+}
+
+// ---------- 称号 ----------
+// ランク帯に はじめて届いたら もらえる。プロフィールで 好きな称号を つけられる
+export const TITLES = [
+  { tier: 0, name: '駆け出しの妖怪使い' },
+  { tier: 1, name: '銀の鈴の使い手' },
+  { tier: 2, name: '黄金の百鬼をひきいる者' },
+  { tier: 3, name: '白銀の陰陽師' },
+  { tier: 4, name: '金剛の大妖術師' },
+  { tier: 5, name: '百鬼夜行の大将' },
+  { tier: 6, name: '天上の仙人' },
+];
+export function getTitles() {
+  try { return JSON.parse(localStorage.getItem('titles') || '[0]'); } catch (e) { return [0]; }
+}
+export function getTitle() {
+  const t = +(localStorage.getItem('title') ?? 0);
+  return getTitles().includes(t) ? t : 0;
+}
+export function setTitle(t) { localStorage.setItem('title', String(t)); }
+export const titleName = (t) => TITLES[t]?.name || '';
+/** rp で届いたランク帯の称号を増やす。新しく増えた一番上を返す (なければ null) */
+export function unlockTitles(rp) {
+  const have = new Set(getTitles());
+  const top = rankOf(rp).tier;
+  let added = null;
+  for (let t = 0; t <= top; t++) if (!have.has(t)) { have.add(t); added = t; }
+  if (added != null) {
+    localStorage.setItem('titles', JSON.stringify([...have].sort((a, b) => a - b)));
+    setTitle(added);            // 新しい称号は自動でつける
+  }
+  return added;
 }
 
 /** 結果の文 (昇格・降格つき) */
@@ -85,6 +122,7 @@ export function makeBot(rp) {
     name: BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)],
     rp: r,
     level: botLevel(r),
+    title: Math.floor(Math.random() * (rankOf(r).tier + 1)),
   };
 }
 

@@ -4,7 +4,7 @@ import { prepareDefs, makeChain, chainDef, TIERS, SPAWN_TIERS } from './world.js
 import { Match, VW } from './game.js';
 import { Net, normalizeWord } from './net.js';
 import { sfx, unlockAudio, isMuted, setMuted } from './sound.js';
-import { getRP, rankOf, matchPlan, beginRanked, finishRanked, makeBot, emblemSVG } from './rank.js';
+import { getRP, rankOf, matchPlan, unlockTitles, getTitle, getTitles, setTitle, titleName, TITLES, beginRanked, finishRanked, makeBot, emblemSVG } from './rank.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#game');
@@ -60,9 +60,10 @@ const ui = {
     $('#pieceName').textContent = m.hang ? m.hang.def.name : '';
     $('#nextImg').src = m.nextDef ? m.nextDef.img : '';
     const mine = p.kind === 'human';
+    for (const b of ['#btnRotL', '#btnRotR', '#btnDrop']) $(b).classList.toggle('disabled', !mine);
     const hint = $('#hint');
     if (mine && m.turn < 2) {
-      hint.textContent = 'おなじ妖怪を くっつけて 進化させよう';
+      hint.textContent = 'ドラッグで うごかして「落とす」ボタン';
       hint.classList.add('show');
     } else if (!mine && p.kind === 'cpu') {
       hint.textContent = `${p.name}が考え中…`;
@@ -125,9 +126,9 @@ function renderScores(m, bump) {
     card.style.visibility = p ? '' : 'hidden';
     if (!p) continue;
     card.style.setProperty('--pc', p.color);
-    const nm = card.querySelector('.sc-name');
-    nm.textContent = p.name;
-    if (p.rank) { const r = document.createElement('small'); r.textContent = p.rank; nm.appendChild(r); }
+    card.querySelector('.sc-name').textContent = p.name;
+    card.querySelector('.sc-rank').innerHTML = p.rp != null ? rankIcon(p.rp, 20) : '';
+    card.querySelector('.sc-title').textContent = p.title != null ? titleName(p.title) : '';
     const v = card.querySelector('.sc-val');
     const val = String(m.scores[i]);
     if (bump && v.textContent !== val) { v.classList.remove('bump'); void v.offsetWidth; v.classList.add('bump'); }
@@ -174,13 +175,14 @@ function showRankChange(res) {
   g.className = 'rank-gauge' + (up ? ' up' : down ? ' down' : '');
   q('.rg-delta').textContent = (up ? '+' : '') + res.delta + 'p';
   q('.rg-msg').textContent = '';
+  q('.rg-title').textContent = '';
   const startDiv = Math.floor(res.before / 100);
   const paint = (v) => {
     const r = rankOf(Math.round(v));
     const pct = r.tier >= 6 ? Math.min(100, r.pts) : r.pts;
     g.style.setProperty('--rc', r.color);
-    q('.rg-name').textContent = r.label;
-    if (q('.rg-emblem').dataset.l !== r.label) { q('.rg-emblem').innerHTML = emblemSVG(r.tier, r.div, 56); q('.rg-emblem').dataset.l = r.label; }
+    if (q('.rg-emblem').dataset.l !== r.label) { q('.rg-emblem').innerHTML = emblemSVG(r.tier, 0, 56); q('.rg-emblem').dataset.l = r.label; }
+    q('.rg-num').textContent = r.tier >= 6 ? '' : r.div;
     q('.rg-pts').textContent = r.pts;
     q('.rg-fill').style.width = pct + '%';
     // ghost: 増えた (or 減った) ぶんを別の色で見せる。段が変わったら新しい段の中だけ
@@ -201,9 +203,14 @@ function showRankChange(res) {
     const r = paint(res.before + (res.after - res.before) * e);
     if (r.label !== last.label) {
       const promo = res.after > res.before;
-      q('.rg-msg').textContent = promo ? `${r.label}に 昇格！` : `${r.label}に 降格…`;
+      q('.rg-msg').textContent = promo ? '昇格！' : '降格…';
       g.classList.remove('flash'); void g.offsetWidth; g.classList.add('flash', promo ? 'rg-promo' : 'rg-demo');
-      if (promo) { const big = r.tier !== last.tier; setTimeout(() => showPromo(r, big), 350); }
+      if (promo) {
+        const big = r.tier !== last.tier;
+        const got = big && res.title != null && res.title === r.tier ? res.title : null;
+        if (got != null) q('.rg-title').textContent = `称号「${titleName(got)}」`;
+        setTimeout(() => showPromo(r, big, got), 350);
+      }
       else sfx.lose();
     }
     last = r;
@@ -213,13 +220,14 @@ function showRankChange(res) {
 }
 
 // 昇格の演出。ランクの色が変わる (ブロンズ→シルバー など) ときは さらに派手に
-function showPromo(r, big) {
+function showPromo(r, big, title = null) {
   const el = $('#promo');
   el.style.setProperty('--rc', r.color);
   el.classList.toggle('big', big);
-  el.querySelector('.promo-emblem').innerHTML = emblemSVG(r.tier, r.div, big ? 200 : 170);
+  el.querySelector('.promo-emblem').innerHTML = emblemSVG(r.tier, 0, big ? 200 : 170);
   el.querySelector('.promo-title').textContent = big ? 'ランク アップ' : '昇 格';
-  el.querySelector('.promo-name').textContent = r.label;
+  el.querySelector('.promo-name').textContent = r.tier >= 6 ? '' : r.div;
+  el.querySelector('.promo-get').textContent = title != null ? `称号「${titleName(title)}」を 手に入れた！` : '';
   const sp = el.querySelector('.promo-sparks');
   sp.innerHTML = '';
   const n = big ? 46 : 26;
@@ -236,17 +244,66 @@ function showPromo(r, big) {
   el.classList.remove('play'); void el.offsetWidth; el.classList.add('play');
   sfx.promo(big);
   clearTimeout(showPromo.t);
-  showPromo.t = setTimeout(() => (el.hidden = true), big ? 4200 : 3000);
+  showPromo.t = setTimeout(() => (el.hidden = true), title != null ? 5200 : big ? 4200 : 3000);
 }
+
+// ランクは 文字ではなく「バッジの絵 + 段の数字」で見せる
+function rankIcon(rp, size = 24) {
+  const r = rankOf(rp);
+  return `<span class="rk" style="--rc:${r.color}">${emblemSVG(r.tier, 0, size)}${r.tier >= 6 ? '' : `<b class="rk-n" style="font-size:${Math.round(size * 0.62)}px">${r.div}</b>`}</span>`;
+}
+
+function myName() { return localStorage.getItem('name') || ''; }
 
 function updateRankBadges() {
   const rp = getRP();
   const r = rankOf(rp);
-  document.querySelectorAll('.rank-badge').forEach((el) => {
-    el.style.setProperty('--rc', r.color);
-    el.innerHTML = `${emblemSVG(r.tier, r.div, 54)}<div class="rb-text"><b>${r.label}</b><span>${r.pts}p</span></div><i style="width:${r.tier >= 6 ? 100 : r.pts}%"></i>`;
+  const card = $('#profileCard');
+  card.style.setProperty('--rc', r.color);
+  card.querySelector('.pc-rank').innerHTML = rankIcon(rp, 52);
+  card.querySelector('.pc-name').textContent = myName() || 'なまえを きめる';
+  card.querySelector('.pc-title').textContent = titleName(getTitle());
+  card.querySelector('.pc-pts').textContent = r.pts + 'p';
+  card.querySelector('.pc-bar').style.width = (r.tier >= 6 ? 100 : r.pts) + '%';
+}
+
+// ---------- なまえ・称号 ----------
+let profileSel = 0;
+function openProfile(first = false) {
+  $('#profileNote').textContent = first ? 'はじめに なまえを きめてね' : '対戦のとき あいてに 表示されるよ';
+  $('#nameInput').value = myName();
+  $('#nameError').textContent = '';
+  profileSel = getTitle();
+  renderTitleList();
+  show('profile');
+}
+function renderTitleList() {
+  const have = getTitles();
+  const box = $('#titleList');
+  box.innerHTML = '';
+  TITLES.forEach((t, i) => {
+    const b = document.createElement('button');
+    const ok = have.includes(i);
+    b.className = 'title-item' + (ok ? '' : ' locked') + (i === profileSel ? ' sel' : '');
+    b.innerHTML = emblemSVG(i, 0, 28);
+    const sp = document.createElement('span');
+    sp.textContent = ok ? t.name : `？？？（${i < 6 ? ['ブロンズ', 'シルバー', 'ゴールド', 'プラチナ', 'ダイヤ', 'マスター'][i] : '仙人'}で解放）`;
+    b.appendChild(sp);
+    b.disabled = !ok;
+    b.addEventListener('click', () => { profileSel = i; sfx.click(); renderTitleList(); });
+    box.appendChild(b);
   });
 }
+function saveProfile() {
+  const name = $('#nameInput').value.normalize('NFKC').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 8);
+  if (!name) { $('#nameError').textContent = 'なまえを いれてね'; return; }
+  localStorage.setItem('name', name);
+  setTitle(profileSel);
+  sfx.click();
+  show('menu');
+}
+
+function escapeHTML(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 function setSeal(ch) {
   const el = $('#resultSeal');
@@ -265,11 +322,21 @@ function myIndex() {
 
 function playersFor(mode) {
   const ps = basePlayers(mode);
+  const me = myIndex();
+  if (me != null && myName()) { ps[me].name = myName(); }
+  const online = mode === 'host' || mode === 'guest';
+  if (online || session?.ranked) {
+    ps[me].title = getTitle();
+    const op = ps[1 - me];
+    if (session.opp) {
+      if (session.opp.name) op.name = session.opp.name;
+      if (session.opp.title != null) op.title = session.opp.title;
+    }
+    if (session.bot) { op.name = session.bot.name; op.title = session.bot.title; }
+  }
   if (session?.ranked) {
-    const me = myIndex();
-    ps[me].rank = rankOf(session.myRp ?? getRP()).label;
-    if (session.oppRp != null) ps[1 - me].rank = rankOf(session.oppRp).label;
-    if (session.bot) ps[1 - me].name = session.bot.name;
+    ps[me].rp = session.myRp ?? getRP();
+    if (session.oppRp != null) ps[1 - me].rp = session.oppRp;
   }
   return ps;
 }
@@ -329,7 +396,12 @@ function onSessionMsg(m) {
   if (!session) return;
   if (m.t === 'profile') {
     session.oppRp = Math.max(0, +m.rp || 0);
-    if (!$('#found').hidden) $('#foundSub').textContent = `あいて・${rankOf(session.oppRp).label}`;
+    const t = Math.round(+m.title);
+    session.opp = {
+      name: String(m.name || '').replace(/[\u0000-\u001f]/g, '').slice(0, 8) || null,
+      title: t >= 0 && t < TITLES.length ? t : null,
+    };
+    if (!$('#found').hidden) $('#foundSub').innerHTML = (session.ranked ? rankIcon(session.oppRp, 22) : '') + escapeHTML(session.opp.name || 'あいて');
     if (session.startTimer) { clearTimeout(session.startTimer); session.startTimer = null; hostStartsGame(); }
     else if (match) { match.players = playersFor(session.mode); renderScores(match); }
     return;
@@ -372,7 +444,7 @@ function onDisconnect() {
 // マッチングしたときの お知らせ
 function showFound(sub = '') {
   const el = $('#found');
-  $('#foundSub').textContent = sub;
+  $('#foundSub').innerHTML = sub;
   el.hidden = false;
   el.classList.remove('play'); void el.offsetWidth; el.classList.add('play');
   sfx.promo(false);
@@ -381,20 +453,14 @@ function showFound(sub = '') {
 }
 
 function setupOnline(n, mode, ranked = false) {
-  showFound(ranked ? 'ランクマッチ' : '');
+  showFound('');
   net = n;
   session = { mode, ranked, first: null, again: { me: false, them: false } };
   net.listen(onSessionMsg);
   net.onClose = onDisconnect;
-  if (ranked) {
-    net.send({ t: 'profile', rp: getRP() });
-    if (mode === 'host') {
-      // あいてのランクが届いてから始める (届かなくても2秒で始める)
-      session.startTimer = setTimeout(() => hostStartsGame(), 2000);
-      return;
-    }
-  }
-  if (mode === 'host') hostStartsGame();
+  // なまえ・称号・ランクを おたがいに送る。ホストは あいての分が届いてから始める (届かなくても2秒で始める)
+  net.send({ t: 'profile', rp: getRP(), name: myName(), title: getTitle() });
+  if (mode === 'host') { session.startTimer = setTimeout(() => hostStartsGame(), 2000); return; }
   // guest は 'start' を待つ
   else { $('#waitTitle').textContent = 'まもなく はじまります'; $('#waitStatus').textContent = 'あいてと つながりました！'; }
 }
@@ -448,7 +514,7 @@ async function doRankMatch() {
   const wait = BOT_WAIT + Math.random() * 5;
   const paint = () => {
     const sec = Math.floor((performance.now() - t0) / 1000);
-    $('#waitStatus').textContent = `${r.label} ${r.pts}p ・ ${status}（${sec}秒）`;
+    $('#waitStatus').textContent = `${status}（${sec}秒）`;
   };
   const stop = () => { clearTimeout(botTimer); clearInterval(tick); };
   const startBot = () => {
@@ -461,10 +527,11 @@ async function doRankMatch() {
     const bot = makeBot(rp);
     session = { mode: 'cpu', ranked: true, bot, oppRp: bot.rp, cpuLevel: bot.level, first: Math.random() < 0.5 ? 0 : 1 };
     $('#waitStatus').textContent = '対戦相手が 見つかりました！';
-    showFound(`${bot.name}・${rankOf(bot.rp).label}`);
+    showFound(rankIcon(bot.rp, 22) + escapeHTML(bot.name));
     setTimeout(() => screen === 'wait' && startMatch(session.first, randomBg()), 900);
   };
   waitScreen('ランクマッチ', '', () => { stop(); n.cancel(); }, 'menu');
+  $('#roomCode').innerHTML = rankIcon(rp, 64);
   paint();
   tick = setInterval(paint, 1000);
   botTimer = setTimeout(startBot, wait * 1000);
@@ -592,6 +659,13 @@ document.querySelectorAll('[data-online]').forEach((b) => b.addEventListener('cl
   else if (b.dataset.online === 'rank') doRankMatch();
   else doCreateRoom();
 }));
+for (const [sel, dir] of [['#btnRotL', -1], ['#btnRotR', 1]]) {
+  $(sel).addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); unlockAudio(); if (!paused) match?.rotate(dir); });
+}
+$('#btnDrop').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); unlockAudio(); if (!paused) match?.requestDrop(); });
+onBtn('#profileCard', () => { sfx.click(); openProfile(); });
+onBtn('#btnProfileOk', saveProfile);
+$('#nameInput').addEventListener('keydown', (e) => e.key === 'Enter' && $('#nameInput').blur());
 onBtn('#btnJoin', doJoin);
 onBtn('#btnPass', doPassword);
 $('#passInput').addEventListener('keydown', (e) => e.key === 'Enter' && doPassword());
@@ -631,7 +705,7 @@ muteBtn.classList.toggle('off', isMuted());
 onBtn('#btnMute', () => { setMuted(!isMuted()); muteBtn.classList.toggle('off', isMuted()); sfx.click(); });
 
 $('#promo').addEventListener('click', () => { $('#promo').hidden = true; });
-$('#scr-title').addEventListener('click', () => { unlockAudio(); sfx.click(); show('menu'); });
+$('#scr-title').addEventListener('click', () => { unlockAudio(); sfx.click(); if (myName()) show('menu'); else openProfile(true); });
 
 // ---------- ループ ----------
 
@@ -673,6 +747,7 @@ setInterval(() => {
   await loadAll((p) => ($('#loadBar').style.width = Math.round(p * 100) + '%'));
   prepareDefs();
   finishRanked('lose');          // 前回ランク戦の途中で閉じていたら負けで確定
+  unlockTitles(getRP());         // 今のランクまでの称号を そろえる
   show('title');
   requestAnimationFrame(frame);
 })();

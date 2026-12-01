@@ -34,11 +34,20 @@
     </div>
     <div id="hint"></div>
     <div class="hud-bottom">
+      <div class="controls">
+        <button id="btnRotL" class="round-btn rot" aria-label="左に回す">
+          <svg viewBox="0 0 48 48"><path d="M14 18a14 14 0 1 1-2 13" /><path d="M8 10v10h10" /></svg>
+        </button>
+        <button id="btnDrop" class="drop-btn">落とす</button>
+        <button id="btnRotR" class="round-btn rot" aria-label="右に回す">
+          <svg viewBox="0 0 48 48"><path d="M34 18a14 14 0 1 0 2 13" /><path d="M40 10v10H30" /></svg>
+        </button>
+      </div>
       <div id="chain" aria-label="進化の順番"></div>
       <div class="scores">
-        <div class="score-card" id="sc0"><span class="sc-name"></span><b class="sc-val">0</b></div>
+        <div class="score-card" id="sc0"><span class="sc-head"><span class="sc-rank"></span><span class="sc-name"></span></span><span class="sc-title"></span><b class="sc-val">0</b></div>
         <div id="movesBox"><span id="movesLabel">のこり</span><b id="movesVal">15</b><span id="movesUnit">手</span></div>
-        <div class="score-card" id="sc1"><span class="sc-name"></span><b class="sc-val">0</b></div>
+        <div class="score-card" id="sc1"><span class="sc-head"><span class="sc-rank"></span><span class="sc-name"></span></span><span class="sc-title"></span><b class="sc-val">0</b></div>
       </div>
     </div>
   </div>
@@ -66,7 +75,12 @@
     <div class="art-bg"></div>
     <div class="onibi"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <h2 class="screen-title"><small>モノノカタリ</small>妖怪タワーバトル</h2>
-    <div class="rank-badge"></div>
+    <button id="profileCard" class="profile-card" aria-label="なまえと称号">
+      <span class="pc-rank"></span>
+      <span class="pc-info"><b class="pc-name"></b><small class="pc-title"></small></span>
+      <span class="pc-pts"></span>
+      <i class="pc-bar"></i>
+    </button>
     <div class="btns">
       <button class="btn btn-rank" data-online="rank"><em>段</em>ランクマッチ</button>
       <button class="btn" data-go="solo"><em>壱</em>ひとりで</button>
@@ -76,6 +90,19 @@
       <button class="btn btn-sub" data-go="help">遊び方</button>
     </div>
     <button id="btnMute" class="round-btn small corner" aria-label="音"><span>♪</span></button>
+  </section>
+
+  <!-- なまえ・称号 -->
+  <section id="scr-profile" class="screen menu-screen">
+    <div class="art-bg"></div>
+    <h2 class="screen-title">なまえ・称号</h2>
+    <p class="note" id="profileNote"></p>
+    <input id="nameInput" class="ink-input" type="text" maxlength="8" placeholder="なまえ (8文字まで)" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+    <p id="nameError" class="error"></p>
+    <div class="title-list" id="titleList"></div>
+    <div class="btns">
+      <button id="btnProfileOk" class="btn"><em>決</em>けってい</button>
+    </div>
   </section>
 
   <!-- CPU の強さ -->
@@ -151,7 +178,7 @@
     <h2 class="screen-title">遊び方</h2>
     <div class="scroll help">
       <p><b>おなじ妖怪</b>どうしが くっつくと <b>合体</b>して、つぎの姿に <b>進化</b>するよ。</p>
-      <p>ドラッグで 左右に うごかして、指を はなすと 落ちる。</p>
+      <p>ドラッグで 左右に うごかして、<b>回転</b>ボタンで 45°ずつ まわし、<b>落とす</b>ボタンで 落とす。</p>
       <p>合体させた人に 点が入る。進化するほど 点は 2倍、4倍…！ つづけて合体すると <b>連鎖</b>で さらに倍。</p>
       <p>台から 1体でも 落としたら <b>その人の負け</b>！</p>
       <p>落とさずに ひとり15手ずつ おわったら、点の多いほうの 勝ち。</p>
@@ -180,10 +207,11 @@
       <div id="resultStats" class="stats"></div>
       <div id="rankGauge" class="rank-gauge" hidden>
         <div class="rg-emblem"></div>
+        <b class="rg-num"></b>
         <div class="rg-body">
-          <div class="rg-head"><b class="rg-name"></b><span class="rg-delta"></span></div>
+          <div class="rg-head"><span class="rg-msg"></span><span class="rg-delta"></span></div>
           <div class="rg-bar"><i class="rg-ghost"></i><i class="rg-fill"></i></div>
-          <div class="rg-foot"><span class="rg-msg"></span><span><b class="rg-pts">0</b>/100</span></div>
+          <div class="rg-foot"><span class="rg-title"></span><span><b class="rg-pts">0</b>/100</span></div>
         </div>
       </div>
       <button id="btnAgain" class="btn">もういちど</button>
@@ -199,6 +227,7 @@
     <div class="promo-emblem"></div>
     <div class="promo-title">昇 格</div>
     <div class="promo-name"></div>
+    <div class="promo-get"></div>
     <div class="promo-tap">タップで とじる</div>
   </div>
 
