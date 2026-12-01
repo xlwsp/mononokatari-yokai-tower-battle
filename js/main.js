@@ -19,6 +19,7 @@ let paused = false;
 let screen = 'loading';
 window.__dbg = () => ({ screen, mode: session?.mode, phase: match?.phase, cur: match?.cur, turn: match?.turn, pieces: match?.pieces.length, hang: !!match?.hang, scores: match?.scores, best: match?.best, chain: match?.chain, vis: document.visibilityState });
 window.__match = () => match;
+window.__net = () => net;
 
 // ---------- 画面 ----------
 
@@ -328,6 +329,7 @@ function onSessionMsg(m) {
   if (!session) return;
   if (m.t === 'profile') {
     session.oppRp = Math.max(0, +m.rp || 0);
+    if (!$('#found').hidden) $('#foundSub').textContent = `あいて・${rankOf(session.oppRp).label}`;
     if (session.startTimer) { clearTimeout(session.startTimer); session.startTimer = null; hostStartsGame(); }
     else if (match) { match.players = playersFor(session.mode); renderScores(match); }
     return;
@@ -367,7 +369,19 @@ function onDisconnect() {
   if (session.ranked) $('#btnAgain').textContent = 'つぎの対戦へ';
 }
 
+// マッチングしたときの お知らせ
+function showFound(sub = '') {
+  const el = $('#found');
+  $('#foundSub').textContent = sub;
+  el.hidden = false;
+  el.classList.remove('play'); void el.offsetWidth; el.classList.add('play');
+  sfx.promo(false);
+  clearTimeout(showFound.t);
+  showFound.t = setTimeout(() => (el.hidden = true), 2000);
+}
+
 function setupOnline(n, mode, ranked = false) {
+  showFound(ranked ? 'ランクマッチ' : '');
   net = n;
   session = { mode, ranked, first: null, again: { me: false, them: false } };
   net.listen(onSessionMsg);
@@ -446,8 +460,9 @@ async function doRankMatch() {
     n.cancel();
     const bot = makeBot(rp);
     session = { mode: 'cpu', ranked: true, bot, oppRp: bot.rp, cpuLevel: bot.level, first: Math.random() < 0.5 ? 0 : 1 };
-    $('#waitStatus').textContent = 'あいてが 見つかりました！';
-    setTimeout(() => screen === 'wait' && startMatch(session.first, randomBg()), 700);
+    $('#waitStatus').textContent = '対戦相手が 見つかりました！';
+    showFound(`${bot.name}・${rankOf(bot.rp).label}`);
+    setTimeout(() => screen === 'wait' && startMatch(session.first, randomBg()), 900);
   };
   waitScreen('ランクマッチ', '', () => { stop(); n.cancel(); }, 'menu');
   paint();

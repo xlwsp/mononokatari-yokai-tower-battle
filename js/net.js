@@ -4,7 +4,8 @@
 //      空いていればそこで待つ (ホスト)、誰かが待っていればそこへ接続する (ゲスト)
 const PREFIX = 'mononokatari-yokai-tower-v1-';
 const SLOTS = 8;
-const PROTOCOL = 1;
+const PROTOCOL = 2;
+import { relay, LinkConn } from './relay.js';
 
 function newPeer(id) {
   return new Promise((resolve) => {
@@ -41,9 +42,23 @@ export class Net {
     this.onClose = null;
     this.cancelled = false;
     this.extraPeers = [];
+    relay.connect();          // 中継サーバーへ 先につないでおく
   }
 
-  listen(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  listen(fn) {
+    this.listeners.add(fn);
+    // 聞き手がいない間に届いた分 (中継ではまとめて届くので起こりうる) を渡す
+    if (this.pending?.length) {
+      const ms = this.pending; this.pending = [];
+      setTimeout(() => { for (const m of ms) this._dispatch(m); }, 0);
+    }
+    return () => this.listeners.delete(fn);
+  }
+
+  _dispatch(m) {
+    if (!this.listeners.size) { (this.pending ||= []).push(m); return; }
+    for (const fn of [...this.listeners]) fn(m);
+  }
 
   send(m) {
     if (this.conn && this.conn.open) this.conn.send(m);
@@ -51,18 +66,38 @@ export class Net {
 
   _attach(conn) {
     this.conn = conn;
-    conn.on('data', (m) => { for (const fn of [...this.listeners]) fn(m); });
-    const closed = () => {
+    conn.on('data', (m) => this._dispatch(m));
+    conn.on('close', () => {
       if (this.conn !== conn) return;
       this.conn = null;
       this.onClose?.();
-    };
-    conn.on('close', closed);
-    conn.on('error', closed);
-    // iOS Safari などで閉じたのに close が来ない場合に備え、ICE 状態も見る
-    const pc = conn.peerConnection;
-    if (pc) pc.addEventListener('iceconnectionstatechange', () => {
-      if (['failed', 'closed'].includes(pc.iceConnectionState)) closed();
+    });
+  }
+
+  /** ホスト側: 来た接続を 直接通信+中継 のつながりにして、hello を待つ。受け入れたら onWin(peer) */
+  _accept(peer, onWin) {
+    peer.on('connection', (dc) => {
+      const lc = new LinkConn(dc, peer.id, dc.peer, 'host');
+      let done = false;
+      lc.on('data', (m) => {
+        if (m?.t !== 'hello' || done) return;
+        done = true;
+        if (this.conn || this.connecting || m.v !== PROTOCOL || this.cancelled) {
+          lc.send({ t: 'busy' });
+          setTimeout(() => lc.close(), 1500);
+          return;
+        }
+        lc.send({ t: 'welcome', v: PROTOCOL });
+        lc.off('data');
+        this._attach(lc);
+        this.role = 'host';
+        this.peer = peer;
+        // 待合 ID をシグナリングサーバーから外す (つながった通信は続く)
+        try { peer.disconnect(); } catch (e) { /* 無視 */ }
+        onWin();
+      });
+      // hello が来ないまま放置された接続は片づける
+      setTimeout(() => { if (!done) lc.close(); }, 15000);
     });
   }
 
@@ -70,51 +105,40 @@ export class Net {
   _waitGuest(peer) {
     return new Promise((resolve) => {
       this._resolveWait = resolve;
-      peer.on('connection', (conn) => {
-        conn.on('data', (m) => {
-          if (m?.t !== 'hello') return;
-          if (this.conn || m.v !== PROTOCOL) {
-            conn.send({ t: 'busy' });
-            setTimeout(() => conn.close(), 300);
-            return;
-          }
-          conn.send({ t: 'welcome', v: PROTOCOL });
-          conn.off('data');
-          this._attach(conn);
-          this.role = 'host';
-          // 待合 ID をシグナリングサーバーから外す (接続済みの通信は続く)
-          try { peer.disconnect(); } catch (e) { /* 無視 */ }
-          resolve(true);
-        });
-      });
+      this._accept(peer, () => resolve(true));
     });
   }
 
   /** ゲストとして接続。成功で true */
-  _connect(peer, id, timeout = 7000) {
+  _connect(peer, id, timeout = 9000) {
     return new Promise((resolve) => {
       let done = false;
-      const finish = (ok, conn) => {
+      const finish = (ok) => {
         if (done) return;
         done = true;
         clearTimeout(timer);
+        clearInterval(resend);
         peer.off('error', onErr);
-        if (!ok) { try { conn?.close(); } catch (e) { /* 無視 */ } }
+        if (!ok) lc.close();
         resolve(ok);
       };
-      const onErr = (e) => { if (e.type === 'peer-unavailable') finish(false, conn); };
+      const onErr = (e) => { if (e.type === 'peer-unavailable') finish(false); };
       peer.on('error', onErr);
-      const conn = peer.connect(id, { reliable: true, serialization: 'json' });
-      const timer = setTimeout(() => finish(false, conn), timeout);
-      conn.on('open', () => conn.send({ t: 'hello', v: PROTOCOL }));
-      conn.on('data', (m) => {
+      const dc = peer.connect(id, { reliable: true, serialization: 'json' });
+      const lc = new LinkConn(dc, id, peer.id, 'guest');
+      const timer = setTimeout(() => finish(false), timeout);
+      // 中継は届く保証がないので、返事が来るまで hello を送り直す
+      const hello = () => lc.send({ t: 'hello', v: PROTOCOL });
+      hello();
+      const resend = setInterval(hello, 1000);
+      lc.on('data', (m) => {
         if (m?.t === 'welcome') {
-          if (this.conn) { finish(false, conn); return; }    // 別の入り口で先に決まっていた
-          conn.off('data');
-          this._attach(conn);
+          if (this.conn) { finish(false); return; }    // 別の入り口で先に決まっていた
+          lc.off('data');
+          this._attach(lc);
           this.role = 'guest';
-          finish(true, conn);
-        } else if (m?.t === 'busy') { this.lastRefusal = 'busy'; finish(false, conn); }
+          finish(true);
+        } else if (m?.t === 'busy') { this.lastRefusal = 'busy'; finish(false); }
       });
     });
   }
@@ -165,7 +189,7 @@ export class Net {
         const g = await newPeer(null);
         if (g.err) { g.peer.destroy(); throw new Error(g.err); }
         this.extraPeers.push(g.peer);
-        const ok = await this._connect(g.peer, slot, 5000);
+        const ok = await this._connect(g.peer, slot);
         if (ok && !this.cancelled) { this.peer = g.peer; return 'guest'; }
         g.peer.destroy();
       }
@@ -196,7 +220,7 @@ export class Net {
       const g = await newPeer(null);
       if (g.err) { g.peer.destroy(); throw new Error(g.err); }
       this.extraPeers.push(g.peer);
-      const ok = await this._connect(g.peer, id, 6000);
+      const ok = await this._connect(g.peer, id);
       if (ok && !this.cancelled) { this.peer = g.peer; return 'guest'; }
       g.peer.destroy();
       if (this.lastRefusal === 'busy') throw new Error('その合言葉は いま ほかの人が つかっています');
@@ -223,23 +247,7 @@ export class Net {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const host = (peer) => {
       this.hostPeers.push(peer);
-      peer.on('connection', (conn) => {
-        conn.on('data', (m) => {
-          if (m?.t !== 'hello') return;
-          if (this.conn || this.connecting || m.v !== PROTOCOL || this.cancelled) {
-            conn.send({ t: 'busy' });
-            setTimeout(() => conn.close(), 300);
-            return;
-          }
-          conn.send({ t: 'welcome', v: PROTOCOL });
-          conn.off('data');
-          this._attach(conn);
-          this.role = 'host';
-          this.peer = peer;
-          try { peer.disconnect(); } catch (e) { /* 無視 */ }
-          won('host');
-        });
-      });
+      this._accept(peer, () => won('host'));
     };
     const visit = async (lobby) => {
       for (let i = 0; i < SL; i++) {
@@ -255,7 +263,7 @@ export class Net {
         if (g.err) { g.peer.destroy(); throw new Error(g.err); }
         this.extraPeers.push(g.peer);
         this.connecting = true;
-        const ok = await this._connect(g.peer, id, 5000);
+        const ok = await this._connect(g.peer, id);
         this.connecting = false;
         if (ok && !this.cancelled) { this.peer = g.peer; won('guest'); return; }
         g.peer.destroy();
