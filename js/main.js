@@ -1,7 +1,7 @@
 // 画面遷移・入力・ループ
 import { loadAll, BG_IDS } from './assets.js';
-import { prepareDefs } from './world.js';
-import { Match, VW } from './game.js';
+import { prepareDefs, makeChain, chainDef, TIERS } from './world.js';
+import { Match, VW, MOVES_EACH, SOLO_LIVES } from './game.js';
 import { Net, normalizeWord } from './net.js';
 import { sfx, unlockAudio, isMuted, setMuted } from './sound.js';
 
@@ -16,7 +16,8 @@ let net = null;
 let session = null;        // { mode: 'local'|'cpu'|'host'|'guest', cpuLevel, first, again: {me, them} }
 let paused = false;
 let screen = 'loading';
-window.__dbg = () => ({ screen, mode: session?.mode, phase: match?.phase, cur: match?.cur, turn: match?.turn, pieces: match?.pieces.length, hang: !!match?.hang, vis: document.visibilityState });
+window.__dbg = () => ({ screen, mode: session?.mode, phase: match?.phase, cur: match?.cur, turn: match?.turn, pieces: match?.pieces.length, hang: !!match?.hang, scores: match?.scores, best: match?.best, chain: match?.chain, vis: document.visibilityState });
+window.__match = () => match;
 
 // ---------- 画面 ----------
 
@@ -51,16 +52,14 @@ window.addEventListener('resize', resize);
 const ui = {
   onTurn(m) {
     const p = m.players[m.cur];
-    $('#turnLabel').textContent = `${p.name}の番`;
+    $('#turnLabel').textContent = m.solo ? `${m.turn + 1}手目` : `${p.name}の番`;
     document.querySelector('.plaque').style.setProperty('--pc', p.color);
     $('#pieceName').textContent = m.hang ? m.hang.def.name : '';
     $('#nextImg').src = m.nextDef ? m.nextDef.img : '';
     const mine = p.kind === 'human';
-    $('#btnRotL').classList.toggle('disabled', !mine);
-    $('#btnRotR').classList.toggle('disabled', !mine);
     const hint = $('#hint');
     if (mine && m.turn < 2) {
-      hint.textContent = 'ドラッグで動かして、指をはなすと落ちる';
+      hint.textContent = 'おなじ妖怪を くっつけて 進化させよう';
       hint.classList.add('show');
     } else if (!mine && p.kind === 'cpu') {
       hint.textContent = 'CPUが考え中…';
@@ -68,36 +67,92 @@ const ui = {
     } else {
       hint.classList.remove('show');
     }
+    renderScores(m);
     if (mine) sfx.turn();
   },
-  onOver(m, loser) {
-    const winner = 1 - loser;
+  onScore(m) { renderScores(m, true); },
+  onEvolve(m, def) {
+    const el = document.querySelector(`#chain .ch[data-tier="${def.tier}"]`);
+    if (!el) return;
+    el.classList.add('seen', 'pop');
+    setTimeout(() => el.classList.remove('pop'), 350);
+  },
+  onOver(m, r) {
     const me = myIndex();
-    let title, sub, seal;
-    if (me == null) {
-      title = `${m.players[winner].name}の勝ち！`;
-      sub = `${m.players[loser].name}が落としちゃった`;
-      seal = '勝';
-    } else if (winner === me) {
-      title = 'あなたの勝ち！';
-      sub = `${m.players[loser].name}が落としちゃった`;
-      seal = '勝';
+    let title, sub, seal, stats;
+    const bestName = chainDef(m.chain, r.best).name;
+    if (r.solo) {
+      const hi = Math.max(r.score, +(localStorage.getItem('soloBest') || 0));
+      const isNew = r.score > +(localStorage.getItem('soloBest') || 0);
+      localStorage.setItem('soloBest', hi);
+      title = `${r.score}点`;
+      sub = `「${bestName}」まで 進化させた！`;
+      seal = r.best >= TIERS - 1 ? '極' : isNew ? '新' : '';
+      stats = isNew ? 'ハイスコア 更新！' : `ハイスコア ${hi}点`;
+      sfx.win();
     } else {
-      title = 'あなたの負け…';
-      sub = '落としちゃった…';
-      seal = '負';
+      const [a, b] = r.scores;
+      stats = `${m.players[0].name} ${a}点 ・ ${m.players[1].name} ${b}点`;
+      sub = `いちばんの進化は「${bestName}」`;
+      if (r.winner < 0) { title = '引き分け'; seal = '分'; sfx.win(); }
+      else if (me == null) { title = `${m.players[r.winner].name}の勝ち！`; seal = '勝'; sfx.win(); }
+      else if (r.winner === me) { title = 'あなたの勝ち！'; seal = '勝'; sfx.win(); }
+      else { title = 'あなたの負け…'; seal = '負'; sfx.lose(); }
     }
     setSeal(seal);
-    (me == null || winner === me) ? sfx.win() : sfx.lose();
     $('#resultTitle').textContent = title;
     $('#resultSub').textContent = sub;
-    $('#resultStats').textContent = `積んだ数 ${m.pieces.length}体 ・ 高さ ${m.heightMeters().toFixed(1)}m`;
+    $('#resultStats').textContent = stats;
     $('#btnAgain').disabled = false;
     $('#btnAgain').textContent = 'もういちど';
     $('#result').hidden = false;
     $('#hint').classList.remove('show');
   },
 };
+
+function renderScores(m, bump) {
+  for (let i = 0; i < 2; i++) {
+    const card = $('#sc' + i);
+    const p = m.players[i];
+    card.style.visibility = p ? '' : 'hidden';
+    if (!p) continue;
+    card.style.setProperty('--pc', p.color);
+    card.querySelector('.sc-name').textContent = p.name;
+    const v = card.querySelector('.sc-val');
+    const val = String(m.scores[i]);
+    if (bump && v.textContent !== val) { v.classList.remove('bump'); void v.offsetWidth; v.classList.add('bump'); }
+    v.textContent = val;
+    card.classList.toggle('active', !m.solo && m.cur === i && m.phase !== 'over');
+    card.classList.toggle('dim', !m.solo && m.cur !== i);
+  }
+  if (m.solo) {
+    $('#movesLabel').textContent = '魂';
+    $('#movesVal').textContent = '●'.repeat(Math.max(0, m.lives)) + '○'.repeat(SOLO_LIVES - Math.max(0, m.lives));
+    $('#movesUnit').textContent = '';
+  } else {
+    $('#movesLabel').textContent = 'のこり';
+    $('#movesVal').textContent = m.movesLeft();
+    $('#movesUnit').textContent = '手';
+  }
+}
+
+function buildChainStrip(chain) {
+  const box = $('#chain');
+  box.innerHTML = '';
+  for (let t = 0; t < TIERS; t++) {
+    const d = chainDef(chain, t);
+    const el = document.createElement('div');
+    el.className = 'ch' + (t < 4 ? ' seen' : '');
+    el.dataset.tier = t;
+    el.title = `${d.name} (${d.value}点)`;
+    const im = document.createElement('img');
+    im.src = d.img;
+    const sz = Math.round(17 + t * 1.9);
+    im.style.width = im.style.height = sz + 'px';
+    el.appendChild(im);
+    box.appendChild(el);
+  }
+}
 
 function setSeal(ch) {
   const el = $('#resultSeal');
@@ -111,21 +166,24 @@ function setSeal(ch) {
 
 function myIndex() {
   if (!session) return null;
-  return { local: null, cpu: 0, host: 0, guest: 1 }[session.mode];
+  return { local: null, solo: 0, cpu: 0, host: 0, guest: 1 }[session.mode];
 }
 
 function playersFor(mode) {
+  if (mode === 'solo') return [{ name: 'あなた', kind: 'human', color: COLORS[0] }];
   if (mode === 'local') return [{ name: '1P', kind: 'human', color: COLORS[0] }, { name: '2P', kind: 'human', color: COLORS[1] }];
   if (mode === 'cpu') return [{ name: 'あなた', kind: 'human', color: COLORS[0] }, { name: 'CPU', kind: 'cpu', color: COLORS[1] }];
   if (mode === 'host') return [{ name: 'あなた', kind: 'human', color: COLORS[0] }, { name: 'あいて', kind: 'remote', color: COLORS[1] }];
   return [{ name: 'あいて', kind: 'remote', color: COLORS[1] }, { name: 'あなた', kind: 'human', color: COLORS[0] }];
 }
 
-function startMatch(first, bg) {
+function startMatch(first, bg, chain = makeChain()) {
   match?.destroy();
   paused = false;
   match = new Match({
-    role: session.mode,
+    role: session.mode === 'solo' ? 'local' : session.mode,
+    solo: session.mode === 'solo',
+    chain,
     players: playersFor(session.mode),
     cpuLevel: session.cpuLevel,
     net: (session.mode === 'host' || session.mode === 'guest') ? net : null,
@@ -136,7 +194,7 @@ function startMatch(first, bg) {
   show('game');
   $('#result').hidden = true;
   resize();
-  $('#heightVal').textContent = '0.0';
+  buildChainStrip(chain);
   $('#turnLabel').textContent = '…';
   setSeal('');
   $('#pieceName').textContent = '';
@@ -148,7 +206,7 @@ function randomBg() { return BG_IDS[Math.floor(Math.random() * BG_IDS.length)]; 
 function startOffline(mode, cpuLevel) {
   leaveOnline();
   session = { mode, cpuLevel, first: Math.random() < 0.5 ? 0 : 1 };
-  if (mode === 'cpu') session.first = 0;
+  if (mode === 'cpu' || mode === 'solo') session.first = 0;
   startMatch(session.first, randomBg());
 }
 
@@ -156,15 +214,16 @@ function hostStartsGame() {
   session.first = session.first == null ? (Math.random() < 0.5 ? 0 : 1) : 1 - session.first;
   session.again = { me: false, them: false };
   const bg = randomBg();
-  net.send({ t: 'start', first: session.first, bg });
-  startMatch(session.first, bg);
+  const chain = makeChain();
+  net.send({ t: 'start', first: session.first, bg, chain });
+  startMatch(session.first, bg, chain);
 }
 
 function onSessionMsg(m) {
   if (!session) return;
   if (m.t === 'start' && session.mode === 'guest') {
     session.again = { me: false, them: false };
-    startMatch(m.first, m.bg);
+    startMatch(m.first, m.bg, m.chain);
   } else if (m.t === 'again') {
     session.again.them = true;
     if (session.again.me && session.mode === 'host') hostStartsGame();
@@ -320,16 +379,12 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 function onBtn(sel, fn) {
   $(sel).addEventListener('click', (e) => { e.stopPropagation(); unlockAudio(); fn(e); });
 }
-// 回転ボタンは反応を速くするため pointerdown で
-for (const [sel, dir] of [['#btnRotL', -1], ['#btnRotR', 1]]) {
-  $(sel).addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (!paused) match?.rotate(dir); });
-}
 
 document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => {
   unlockAudio();
   sfx.click();
   const go = b.dataset.go;
-  if (go === 'local') startOffline('local');
+  if (go === 'local' || go === 'solo') startOffline(go);
   else {
     if (go === 'join') { $('#codeInput').value = ''; $('#joinError').textContent = ''; }
     if (go === 'pass') { $('#passInput').value = localStorage.getItem('lastPass') || ''; $('#passError').textContent = ''; }
@@ -365,8 +420,8 @@ onBtn('#btnToMenu', backToMenu);
 onBtn('#btnAgain', () => {
   sfx.click();
   if (!session) return;
-  if (session.mode === 'local' || session.mode === 'cpu') {
-    session.first = session.mode === 'cpu' ? 1 - session.first : 1 - session.first;
+  if (session.mode === 'local' || session.mode === 'cpu' || session.mode === 'solo') {
+    if (session.mode !== 'solo') session.first = 1 - session.first;
     startMatch(session.first, randomBg());
     return;
   }
@@ -401,7 +456,6 @@ function frame(now) {
   }
   ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
   match.render(ctx, VH);
-  $('#heightVal').textContent = match.heightMeters().toFixed(1);
 }
 
 // オンラインのホストは物理計算を担当しているので、タブが裏に回っても進め続ける

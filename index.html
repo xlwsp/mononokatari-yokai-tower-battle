@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="description" content="妖怪たちを交代で積み上げる、スマホ向けの対戦ゲーム。落としたほうが負け！">
+  <meta name="description" content="おなじ妖怪をくっつけて進化させる、スマホ向けの対戦ゲーム。">
   <title>モノノカタリ妖怪タワーバトル</title>
   <link rel="icon" href="assets/pieces/kohaku.webp">
   <link rel="apple-touch-icon" href="assets/pieces/kohaku.webp">
@@ -34,13 +34,12 @@
     </div>
     <div id="hint"></div>
     <div class="hud-bottom">
-      <button id="btnRotL" class="round-btn rot" aria-label="左に回す">
-        <svg viewBox="0 0 48 48"><path d="M14 18a14 14 0 1 1-2 13" /><path d="M8 10v10h10" /></svg>
-      </button>
-      <div id="heightBox"><span>高さ</span><b id="heightVal">0.0</b><span>m</span></div>
-      <button id="btnRotR" class="round-btn rot" aria-label="右に回す">
-        <svg viewBox="0 0 48 48"><path d="M34 18a14 14 0 1 0 2 13" /><path d="M40 10v10H30" /></svg>
-      </button>
+      <div id="chain" aria-label="進化の順番"></div>
+      <div class="scores">
+        <div class="score-card" id="sc0"><span class="sc-name"></span><b class="sc-val">0</b></div>
+        <div id="movesBox"><span id="movesLabel">のこり</span><b id="movesVal">15</b><span id="movesUnit">手</span></div>
+        <div class="score-card" id="sc1"><span class="sc-name"></span><b class="sc-val">0</b></div>
+      </div>
     </div>
   </div>
 
@@ -68,9 +67,10 @@
     <div class="onibi"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <h2 class="screen-title"><small>モノノカタリ</small>妖怪タワーバトル</h2>
     <div class="btns">
-      <button class="btn" data-go="local"><em>壱</em>ふたりで対戦</button>
-      <button class="btn" data-go="cpu"><em>弐</em>CPUと対戦</button>
-      <button class="btn" data-go="online"><em>参</em>オンライン対戦</button>
+      <button class="btn" data-go="solo"><em>壱</em>ひとりで</button>
+      <button class="btn" data-go="local"><em>弐</em>ふたりで対戦</button>
+      <button class="btn" data-go="cpu"><em>参</em>CPUと対戦</button>
+      <button class="btn" data-go="online"><em>四</em>オンライン対戦</button>
       <button class="btn btn-sub" data-go="help">遊び方</button>
     </div>
     <button id="btnMute" class="round-btn small corner" aria-label="音"><span>♪</span></button>
@@ -148,11 +148,12 @@
     <div class="art-bg"></div>
     <h2 class="screen-title">遊び方</h2>
     <div class="scroll help">
-      <p>ふたりで 交代に 妖怪を つみあげよう。</p>
-      <p><b>ドラッグ</b>で 左右に うごかして、<b>指を はなす</b>と 落ちるよ。</p>
-      <p><b>回転</b>ボタンで 45° ずつ まわせるよ。</p>
-      <p>自分の番に 妖怪が 1体でも 台から 落ちたら <b>負け</b>！</p>
-      <p class="small">大きな ボスは 重くて ずっしり。つむ場所に 気をつけて。</p>
+      <p><b>おなじ妖怪</b>どうしが くっつくと <b>合体</b>して、つぎの姿に <b>進化</b>するよ。</p>
+      <p>ドラッグで 左右に うごかして、指を はなすと 落ちる。</p>
+      <p>合体させた人に 点が入る。進化するほど 点は 2倍、4倍…！ つづけて合体すると <b>連鎖</b>で さらに倍。</p>
+      <p>台から 落とすと、その妖怪の点は <b>あいてのもの</b>。</p>
+      <p>ひとり 15手ずつ。点の多いほうの 勝ち！</p>
+      <p class="small">進化の順番は 試合ごとに かわるよ。画面下の 絵巻を 見てね。ひとりで遊ぶときは 3回 落とすと おしまい。</p>
     </div>
     <div class="btns">
       <button class="btn btn-sub" data-go="menu">もどる</button>

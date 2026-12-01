@@ -1,54 +1,60 @@
-// 物理ワールドとキャラ(ピース)定義
+// 物理ワールド・妖怪(ピース)定義・合体(進化)の仕組み
 import { PIECES } from './pieces-data.js';
 
 const M = globalThis.Matter;
 const { Engine, Bodies, Body, Composite, Common, Vertices } = M;
 Common.setDecomp(globalThis.decomp);
 
-export const PLATFORM = { w: 580, h: 40 };      // 上面が y=0
+export const PLATFORM = { w: 640, h: 40 };      // 上面が y=0
 export const FALL_Y = 150;                      // 重心がここより下 = 土台から落ちた
 export const FALL_X = 760;
 export const DEFAULT_SPAWN = -300;              // 吊り下げ位置(重心)の一番低い高さ
-export const SPAWN_GAP = 60;                    // 塔のてっぺんとの隙間
+export const SPAWN_GAP = 70;                    // 山のてっぺんとの隙間
 export const STEP_MS = 1000 / 60;
-export const PHYS = { angularDamping: 1 };      // 毎ステップ回転速度に掛ける係数(1で減衰なし)
-// 置き終わったキャラは横方向に固定 (上に乗ったキャラに押されて横滑りしない)。
-// 傾き始めたり (回転速度 > w)、大きく押されたり (ずれ > d) したら固定を外して自然に崩れる
+// 置き終わった妖怪は横方向に固定 (上に乗った妖怪に押されて横滑りしない)。
+// 傾き始めたり大きく押されたりしたら固定を外して自然に動く
 export const PIN = { w: 0.03, d: 16 };
+export const BODY_OPTS = { friction: 0.9, frictionStatic: 2, restitution: 0.05, frictionAir: 0.015, slop: 0.03 };
+const DENSITY = 0.0018;
 
-export const BODY_OPTS = { friction: 1, frictionStatic: 3, restitution: 0, frictionAir: 0.015, slop: 0.03 };
+// ---------- 進化の段 ----------
+// 11段。段ごとに大きさ(最大辺)と点数が決まっていて、どの妖怪がどの段に来るかは試合ごとに変わる
+export const TIER_SIZE = [78, 98, 120, 144, 170, 198, 228, 260, 294, 330, 368];
+export const TIERS = TIER_SIZE.length;
+export const SPAWN_TIERS = 4;                   // 落とせるのは下から4段まで
+export const tierValue = (t) => 2 ** (t + 1);   // 2, 4, 8, … 2048
 
-export const DEF = {};
-export const DEF_LIST = [];
+const BASE = {};
+const DEF = {};
 
-/** ポリゴンを分解してパーツ形状・描画オフセットをキャッシュする */
 export function prepareDefs() {
-  if (DEF_LIST.length) return;
-  for (const p of PIECES) {
-    const s = p.size / Math.max(p.w, p.h);
-    const [cx, cy] = areaCentroid(p.poly);
-    const verts = p.poly.map(([x, y]) => ({ x: (x - cx) * s, y: (y - cy) * s }));
-    const tmpl = Bodies.fromVertices(0, 0, [verts], {}, false, 0.01, 1, 0.01);
-    // 作成時に重心へ平行移動された量 (ポリゴン座標系 → ボディ座標系)
-    const minX = Math.min(...verts.map(v => v.x));
-    const minY = Math.min(...verts.map(v => v.y));
-    const shift = { x: tmpl.bounds.min.x - minX, y: tmpl.bounds.min.y - minY };
-    const src = tmpl.parts.length > 1 ? tmpl.parts.slice(1) : [tmpl];
-    const parts = src.map(pt => pt.vertices.map(v => ({ x: v.x - tmpl.position.x, y: v.y - tmpl.position.y })));
-    let radius = 0;
-    for (const ps of parts) for (const v of ps) radius = Math.max(radius, Math.hypot(v.x, v.y));
-    const def = {
-      ...p,
-      scale: s,
-      parts,
-      radius,
-      tl: { x: shift.x - cx * s, y: shift.y - cy * s },
-      dw: p.w * s,
-      dh: p.h * s,
-    };
-    DEF[p.id] = def;
-    DEF_LIST.push(def);
-  }
+  if (Object.keys(BASE).length) return;
+  for (const p of PIECES) BASE[p.id] = p;
+}
+
+/** "id@段" → 定義 (形状は初回だけ計算してキャッシュ) */
+export function getDef(key) {
+  if (DEF[key]) return DEF[key];
+  const [pid, ts] = key.split('@');
+  const tier = +ts;
+  const p = BASE[pid];
+  const s = TIER_SIZE[tier] / Math.max(p.w, p.h);
+  const [cx, cy] = areaCentroid(p.poly);
+  const verts = p.poly.map(([x, y]) => ({ x: (x - cx) * s, y: (y - cy) * s }));
+  const tmpl = Bodies.fromVertices(0, 0, [verts], {}, false, 0.01, 1, 0.01);
+  const minX = Math.min(...verts.map(v => v.x));
+  const minY = Math.min(...verts.map(v => v.y));
+  const shift = { x: tmpl.bounds.min.x - minX, y: tmpl.bounds.min.y - minY };
+  const src = tmpl.parts.length > 1 ? tmpl.parts.slice(1) : [tmpl];
+  const parts = src.map(pt => pt.vertices.map(v => ({ x: v.x - tmpl.position.x, y: v.y - tmpl.position.y })));
+  let radius = 0;
+  for (const ps of parts) for (const v of ps) radius = Math.max(radius, Math.hypot(v.x, v.y));
+  return (DEF[key] = {
+    key, pid, tier, name: p.name, img: p.img, value: tierValue(tier), density: DENSITY,
+    parts, radius,
+    tl: { x: shift.x - cx * s, y: shift.y - cy * s },
+    dw: p.w * s, dh: p.h * s,
+  });
 }
 
 function areaCentroid(poly) {
@@ -63,23 +69,37 @@ function areaCentroid(poly) {
   return [cx / (6 * a), cy / (6 * a)];
 }
 
-/** 重み付きランダムでピースを選ぶ。rng は 0..1 を返す関数 */
-export function randomDef(rng = Math.random, avoidId = null) {
-  let total = 0;
-  for (const d of DEF_LIST) if (d.id !== avoidId) total += d.weight;
-  let r = rng() * total;
-  for (const d of DEF_LIST) {
-    if (d.id === avoidId) continue;
-    r -= d.weight;
-    if (r <= 0) return d;
-  }
-  return DEF_LIST[0];
+const shuffle = (a, rng) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const pick = (a, rng) => a[Math.floor(rng() * a.length)];
+
+/**
+ * この試合の進化の順番を作る (妖怪 id の配列、11段)
+ *   雑魚 → 仲間A → 進化A → 仲間B → 進化B → 仲間C → 進化C → 仲間D → 進化D → 強敵 → ボス
+ */
+export function makeChain(rng = Math.random) {
+  const ids = PIECES.map(p => p.id);
+  const allies = PIECES.filter(p => p.cls === 'ally').map(p => p.id);
+  const fams = shuffle(allies.map(a => [a, ids[ids.indexOf(a) + 1]]), rng).slice(0, 4);  // 仲間の次の行が進化形
+  const zako = pick(PIECES.filter(p => p.cls === 'zako').map(p => p.id), rng);
+  const strong = pick(PIECES.filter(p => p.cls === 'kyou' || p.cls === 'mid').map(p => p.id), rng);
+  const boss = pick(PIECES.filter(p => p.cls === 'boss' || p.cls === 'bigboss').map(p => p.id), rng);
+  return [zako, ...fams.flat(), strong, boss];
+}
+
+export const chainDef = (chain, tier) => getDef(chain[tier] + '@' + tier);
+
+/** 次に落とす妖怪: 小さい段ほど出やすい */
+export function randomSpawnDef(chain, rng = Math.random) {
+  const w = [4, 3, 2.2, 1.4];
+  let r = rng() * w.reduce((a, b) => a + b, 0);
+  for (let t = 0; t < SPAWN_TIERS; t++) { r -= w[t]; if (r <= 0) return chainDef(chain, t); }
+  return chainDef(chain, 0);
 }
 
 export function createEngine(lite = false) {
   const engine = Engine.create({
-    positionIterations: lite ? 6 : 12,
-    velocityIterations: lite ? 4 : 10,
+    positionIterations: lite ? 6 : 10,
+    velocityIterations: lite ? 4 : 8,
     enableSleeping: false,
   });
   engine.gravity.y = 1;
@@ -106,7 +126,7 @@ export function buildBody(def, x, y, angle = 0) {
     const m = def.density * p.area;
     const r = p.mass > 0 ? m / p.mass : 1;
     const dx = p.position.x - com.x, dy = p.position.y - com.y;
-    inertia += p.inertia * r + 4 * m * (dx * dx + dy * dy); // Matter の慣性スケール(4)に合わせる
+    inertia += p.inertia * r + 4 * m * (dx * dx + dy * dy);
   }
   Body.setInertia(body, inertia);
   Body.setPosition(body, { x, y });
@@ -116,13 +136,9 @@ export function buildBody(def, x, y, angle = 0) {
 }
 
 export function addBody(engine, body) { Composite.add(engine.world, body); }
+export function removeBody(engine, body) { Composite.remove(engine.world, body); }
+
 export function stepEngine(engine) {
-  const k = PHYS.angularDamping;
-  if (k < 1) {
-    for (const b of engine.world.bodies) {
-      if (!b.isStatic && b.angularVelocity !== 0) Body.setAngularVelocity(b, b.angularVelocity * k);
-    }
-  }
   Engine.update(engine, STEP_MS);
   for (const b of engine.world.bodies) {
     if (!b.anchored || b.released) continue;
@@ -138,4 +154,36 @@ export function anchorBody(b, pinX = b.position.x) {
   b.anchored = true;
   b.released = false;
   b.pinX = pinX;
+}
+
+/** 触れ合っている「同じ段・同じ妖怪」の組を探す (1体は1組まで) */
+export function findMerges(engine) {
+  const out = [];
+  const used = new Set();
+  for (const pr of engine.pairs.list) {
+    if (!pr.isActive) continue;
+    const a = pr.bodyA.parent, b = pr.bodyB.parent;
+    if (a === b || !a.def || !b.def || a.def.key !== b.def.key) continue;
+    if (a.fallen || b.fallen || used.has(a) || used.has(b)) continue;
+    used.add(a); used.add(b);
+    out.push([a, b]);
+  }
+  return out;
+}
+
+/**
+ * 2体を消して1つ上の段を真ん中に生む。最上段どうしは消えるだけ (null を返す)
+ */
+export function mergeBodies(engine, chain, a, b) {
+  removeBody(engine, a);
+  removeBody(engine, b);
+  const t = a.def.tier + 1;
+  if (t >= TIERS) return null;
+  const def = chainDef(chain, t);
+  const x = (a.position.x + b.position.x) / 2;
+  const y = Math.min((a.position.y + b.position.y) / 2, -def.radius * 0.6);
+  const nb = buildBody(def, x, y, 0);
+  Body.setVelocity(nb, { x: (a.velocity.x + b.velocity.x) / 2, y: Math.min(0, (a.velocity.y + b.velocity.y) / 2) - 1.5 });
+  addBody(engine, nb);
+  return nb;
 }

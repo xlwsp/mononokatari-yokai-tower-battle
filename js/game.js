@@ -1,8 +1,10 @@
-// 対戦1試合ぶんの進行・描画
-//   role: 'local'(1台で2人) | 'cpu' | 'host'(オンラインで物理を計算する側) | 'guest'(結果を受け取って表示する側)
+// 1試合ぶんの進行・描画 (妖怪がったい合戦)
+//   role: 'local'(1台で2人 / ひとりで) | 'cpu' | 'host'(オンラインで物理を計算する側) | 'guest'(結果を受け取って表示する側)
+//   同じ妖怪どうしが触れると合体して1つ上の段に進化。合体させた人に点が入る。
+//   台から落とすと、その妖怪の点が相手に入る (ひとりでの時は魂が1つ減る)。
 import {
-  DEF, randomDef, PLATFORM, FALL_Y, FALL_X, DEFAULT_SPAWN, SPAWN_GAP,
-  createEngine, buildBody, addBody, stepEngine, anchorBody,
+  getDef, chainDef, randomSpawnDef, tierValue, TIERS, PLATFORM, FALL_Y, FALL_X, DEFAULT_SPAWN, SPAWN_GAP,
+  createEngine, buildBody, addBody, removeBody, stepEngine, anchorBody, findMerges, mergeBodies,
 } from './world.js';
 import { IMG } from './assets.js';
 import { planMove } from './cpu.js';
@@ -11,7 +13,9 @@ import { sfx } from './sound.js';
 const { Events } = globalThis.Matter;
 
 export const VW = 720;                 // 論理座標の画面幅
-const Q = Math.PI / 4;
+export const MOVES_EACH = 15;          // 対戦: ひとり何手か
+export const SOLO_LIVES = 3;
+const TOP_BONUS = 4096;                // 最上段どうしの合体
 const HANG_LIMIT = VW / 2 - 40;
 const DT = 1 / 60;
 const DEBUG = /[?&]debug/.test(location.search);
@@ -21,22 +25,27 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export class Match {
   constructor(o) {
     this.role = o.role;
+    this.solo = !!o.solo;
     this.players = o.players;          // [{ name, kind: 'human'|'cpu'|'remote', color }]
     this.cpuLevel = o.cpuLevel || 'normal';
     this.net = o.net || null;
     this.ui = o.ui;
     this.bg = o.bg;
+    this.chain = o.chain;              // 進化の順番 (妖怪 id × 11段)
     this.cur = o.first ?? 0;
     this.authority = o.role !== 'guest';
 
     this.pieces = [];
     this.nextPieceId = 1;
     this.turn = 0;
+    this.totalTurns = this.solo ? Infinity : MOVES_EACH * 2;
+    this.scores = [0, 0];
+    this.lives = SOLO_LIVES;
+    this.best = 0;                     // 今回できた一番上の段
     this.phase = 'idle';               // idle | aim | wait | fall | over
     this.hang = null;
     this.nextDef = null;
     this.spawnY = DEFAULT_SPAWN;
-    this.top = 0;
     this.camY = null;
     this.time = 0;
     this.alive = true;
@@ -45,6 +54,8 @@ export class Match {
     this.lastAimSent = 0;
     this.snapTimer = 0;
     this.cpuState = null;
+    this.combo = 0;
+    this.fx = [];
 
     if (this.authority) {
       this.engine = createEngine();
@@ -67,48 +78,59 @@ export class Match {
     this.unsub?.();
   }
 
+  movesLeft() {
+    return this.solo ? null : Math.max(0, Math.ceil((this.totalTurns - this.turn) / 2));
+  }
+
   // ---------- 進行 (authority 側) ----------
 
   start() {
     if (!this.authority) return;
-    this.nextDef = randomDef();
+    this.nextDef = randomSpawnDef(this.chain);
     this.beginTurn();
   }
 
   beginTurn() {
+    if (this.turn >= this.totalTurns) { this.finish(); return; }
     const def = this.nextDef;
-    this.nextDef = randomDef(Math.random, def.id);
-    this.top = this.towerTop();
-    this.spawnY = Math.min(DEFAULT_SPAWN, this.top - def.radius - SPAWN_GAP);
+    this.nextDef = randomSpawnDef(this.chain);
+    const top = this.pileTop();
+    this.spawnY = Math.min(DEFAULT_SPAWN, top - def.radius - SPAWN_GAP);
     this.setHang(def);
     this.phase = 'aim';
+    this.combo = 0;
     this.send({
-      t: 'turn', turn: this.turn, cur: this.cur, pid: def.id,
-      next: this.nextDef.id, spawnY: this.spawnY, top: this.top,
+      t: 'turn', turn: this.turn, cur: this.cur, key: def.key,
+      next: this.nextDef.key, spawnY: this.spawnY, scores: this.scores,
     });
     this.ui.onTurn(this);
     if (this.players[this.cur].kind === 'cpu') this.startCpu();
   }
 
   setHang(def) {
-    this.hang = { def, x: 0, tx: 0, y: this.spawnY, angle: 0, target: 0 };
+    this.hang = { def, x: 0, tx: 0, y: this.spawnY };
     this.input.id = null;
   }
 
-  towerTop() {
+  pileTop() {
     let top = 0;
-    for (const p of this.pieces) if (p.body.bounds.min.y < top) top = p.body.bounds.min.y;
+    for (const p of this.pieces) if (!p.fallen && p.body.bounds.min.y < top) top = p.body.bounds.min.y;
     return top;
   }
 
-  drop(x, a) {
+  addPiece(body) {
+    const p = { id: this.nextPieceId++, def: body.def, body, x: body.position.x, y: body.position.y, a: body.angle };
+    this.pieces.push(p);
+    return p;
+  }
+
+  drop(x) {
     if (this.phase !== 'aim' || !this.hang) return;
     const def = this.hang.def;
     x = clamp(x, -HANG_LIMIT, HANG_LIMIT);
-    const body = buildBody(def, x, this.spawnY, a);
+    const body = buildBody(def, x, this.spawnY, 0);
     addBody(this.engine, body);
-    const p = { id: this.nextPieceId++, def, body, x, y: this.spawnY, a };
-    this.pieces.push(p);
+    const p = this.addPiece(body);
     this.hang = null;
     this.cpuState = null;
     this.phase = 'fall';
@@ -117,59 +139,117 @@ export class Match {
     this.landed = false;
     this.lastDropped = body;
     sfx.drop();
-    this.send({ t: 'add', id: p.id, pid: def.id, x, y: this.spawnY, a });
+    this.send({ t: 'add', id: p.id, key: def.key, x, y: this.spawnY, a: 0 });
+  }
+
+  doMerges() {
+    const pairs = findMerges(this.engine);
+    for (const [a, b] of pairs) {
+      const pa = this.pieces.find((p) => p.body === a);
+      const pb = this.pieces.find((p) => p.body === b);
+      const nb = mergeBodies(this.engine, this.chain, a, b);
+      this.pieces = this.pieces.filter((p) => p !== pa && p !== pb);
+      this.combo++;
+      const tier = a.def.tier + 1;
+      const pts = (tier >= TIERS ? TOP_BONUS : tierValue(tier)) * this.combo;
+      const by = this.cur;
+      this.scores[by] += pts;
+      let np = null;
+      if (nb) { np = this.addPiece(nb); np.born = this.time; }
+      const x = (a.position.x + b.position.x) / 2, y = (a.position.y + b.position.y) / 2;
+      this.best = Math.max(this.best, Math.min(tier, TIERS - 1));
+      this.mergeFx(x, y, tier, pts, by);
+      this.send({
+        t: 'merge', rm: [pa.id, pb.id], x, y, tier, pts, by, combo: this.combo, scores: this.scores,
+        n: np && { id: np.id, key: np.def.key, x: np.x, y: np.y, a: np.a },
+      });
+      this.calm = 0;
+    }
+    if (pairs.length) this.ui.onScore(this);
   }
 
   checkFall() {
     for (const p of this.pieces) {
-      if (p.y > FALL_Y || Math.abs(p.x) > FALL_X) {
-        this.gameOver(this.cur);
-        return;
+      if (!p.fallen && (p.y > FALL_Y || Math.abs(p.x) > FALL_X)) {
+        p.fallen = p.body.fallen = true;
+        const to = this.solo ? -1 : 1 - this.cur;
+        if (this.solo) this.lives--;
+        else this.scores[to] += p.def.value;
+        this.fallFx(p, to);
+        this.send({ t: 'fall', id: p.id, to, scores: this.scores, lives: this.lives });
+        this.ui.onScore(this);
+        if (this.solo && this.lives <= 0) { this.finish(); return; }
+      }
+      if (p.fallen && p.y > 1600) {
+        removeBody(this.engine, p.body);
+        p.gone = true;
+        this.send({ t: 'rm', id: p.id });
       }
     }
+    if (this.pieces.some((p) => p.gone)) this.pieces = this.pieces.filter((p) => !p.gone);
   }
 
   updateSettle() {
     this.fallT += DT;
     let calm = true;
     for (const p of this.pieces) {
+      if (p.fallen) continue;
       if (p.body.speed > 0.25 || Math.abs(p.body.angularSpeed) > 0.012) { calm = false; break; }
     }
     this.calm = calm ? this.calm + 1 : 0;
     if ((this.fallT > 0.5 && this.calm >= 24) || this.fallT > 8) {
-      for (const p of this.pieces) anchorBody(p.body);
+      for (const p of this.pieces) if (!p.fallen) anchorBody(p.body);
       this.turn++;
-      this.cur = 1 - this.cur;
+      if (!this.solo) this.cur = 1 - this.cur;
       this.beginTurn();
     }
   }
 
-  gameOver(loser) {
+  result() {
+    if (this.solo) return { solo: true, score: this.scores[0], best: this.best };
+    const [a, b] = this.scores;
+    return { winner: a === b ? -1 : a > b ? 0 : 1, scores: this.scores, best: this.best };
+  }
+
+  finish() {
     if (this.phase === 'over') return;
     this.phase = 'over';
-    this.loser = loser;
     this.hang = null;
     this.cpuState = null;
+    const r = this.result();
+    this.send({ t: 'over', r });
+    setTimeout(() => this.alive && this.ui.onOver(this, r), this.solo ? 1400 : 700);
+  }
+
+  // ---------- 演出 ----------
+
+  mergeFx(x, y, tier, pts, by) {
+    const def = tier < TIERS ? chainDef(this.chain, tier) : null;
+    this.fx.push({ kind: 'ring', x, y, t: 0, r: def ? def.radius : 200, col: tier >= 8 ? '#f4dc95' : '#ffffff' });
+    this.fx.push({ kind: 'text', x, y: y - 20, t: 0, text: `+${pts}`, col: this.players[by]?.color || '#f4dc95', size: 34 + Math.min(tier, 10) * 2 });
+    if (this.combo >= 2) this.fx.push({ kind: 'text', x, y: y - 70, t: 0, text: `連鎖×${this.combo}`, col: '#f4dc95', size: 30 });
+    if (def) this.ui.onEvolve?.(this, def);
+    sfx.merge(tier, this.combo);
+  }
+
+  fallFx(p, to) {
+    const x = clamp(p.x, -VW / 2 + 70, VW / 2 - 70);
+    const text = to < 0 ? '魂がひとつ消えた…' : `落ちた！ ${this.players[to].name}に+${p.def.value}`;
+    this.fx.push({ kind: 'text', x, y: -40, t: 0, text, col: '#ff8a7a', size: 28, life: 1.6 });
     sfx.fall();
-    this.send({ t: 'over', loser });
-    setTimeout(() => this.alive && this.ui.onOver(this, loser), 1400);
   }
 
   // ---------- CPU ----------
 
   startCpu() {
     const turnId = this.turn;
-    this.cpuState = { t: 0, plan: null, lastRot: -1, ready: 0 };
-    const bodies = this.pieces.map((p) => p.body);
-    planMove(bodies, this.hang.def, this.spawnY, this.cpuLevel,
+    this.cpuState = { t: 0, plan: null, ready: 0 };
+    const bodies = this.pieces.filter((p) => !p.fallen).map((p) => p.body);
+    planMove(bodies, this.hang.def, this.spawnY, this.cpuLevel, this.chain,
       () => this.alive && this.turn === turnId && this.phase === 'aim')
       .then((mv) => {
         if (!mv || !this.cpuState || this.turn !== turnId) return;
-        // 角度は -180°〜180° に (回す回数が少ない方へ)
-        let k = Math.round(mv.angle / Q) % 8;
-        if (k > 4) k -= 8;
-        if (k < -4) k += 8;
-        this.cpuState.plan = { x: clamp(mv.x, -HANG_LIMIT, HANG_LIMIT), angle: k * Q };
+        this.cpuState.plan = { x: clamp(mv.x, -HANG_LIMIT, HANG_LIMIT) };
       });
   }
 
@@ -179,15 +259,10 @@ export class Match {
     c.t += DT;
     if (!c.plan || c.t < 0.7) return;
     const h = this.hang;
-    const da = c.plan.angle - h.target;
-    if (Math.abs(da) > 0.01) {
-      if (c.t - c.lastRot > 0.25) { h.target += Math.sign(da) * Q; c.lastRot = c.t; sfx.rotate(); }
-      return;
-    }
     const dx = c.plan.x - h.x;
     if (Math.abs(dx) > 0.5) { h.x += Math.sign(dx) * Math.min(Math.abs(dx), 8); h.tx = h.x; return; }
     if (!c.ready) c.ready = c.t;
-    if (c.t - c.ready > 0.4) this.drop(h.x, h.target);
+    if (c.t - c.ready > 0.35) this.drop(h.x);
   }
 
   // ---------- 入力 (手元の人間の番のとき) ----------
@@ -221,19 +296,12 @@ export class Match {
     if (id === this.input.id) this.input.id = null;
   }
 
-  rotate(dir = 1) {
-    if (!this.isMyTurn()) return;
-    this.hang.target += dir * Q;
-    this.aimDirty = true;
-    sfx.rotate();
-  }
-
   requestDrop() {
-    const { x, target } = this.hang;
+    const { x } = this.hang;
     if (this.authority) {
-      this.drop(x, target);
+      this.drop(x);
     } else {
-      this.send({ t: 'drop', x, a: target });
+      this.send({ t: 'drop', x });
       this.phase = 'wait';
     }
   }
@@ -247,29 +315,52 @@ export class Match {
   onNet(m) {
     if (!this.alive) return;
     if (this.authority) {
-      if (m.t === 'aim' && this.isRemoteTurn()) { this.hang.tx = m.x; this.hang.target = m.a; }
-      else if (m.t === 'drop' && this.isRemoteTurn()) this.drop(m.x, m.a);
+      if (m.t === 'aim' && this.isRemoteTurn()) this.hang.tx = m.x;
+      else if (m.t === 'drop' && this.isRemoteTurn()) this.drop(m.x);
       return;
     }
+    const gp = (o) => ({ id: o.id, def: getDef(o.key), x: o.x, y: o.y, a: o.a, tx: o.x, ty: o.y, ta: o.a });
     switch (m.t) {
       case 'turn':
         this.turn = m.turn;
         this.cur = m.cur;
         this.spawnY = m.spawnY;
-        this.top = m.top;
-        this.nextDef = DEF[m.next];
-        this.setHang(DEF[m.pid]);
+        this.scores = m.scores;
+        this.nextDef = getDef(m.next);
+        this.setHang(getDef(m.key));
         this.phase = 'aim';
+        this.combo = 0;
         this.ui.onTurn(this);
         break;
       case 'aim':
-        if (this.isRemoteTurn()) { this.hang.tx = m.x; this.hang.target = m.a; }
+        if (this.isRemoteTurn()) this.hang.tx = m.x;
         break;
       case 'add':
-        this.pieces.push({ id: m.id, def: DEF[m.pid], x: m.x, y: m.y, a: m.a, tx: m.x, ty: m.y, ta: m.a });
+        this.pieces.push(gp(m));
         this.hang = null;
         this.phase = 'fall';
         sfx.drop();
+        break;
+      case 'merge': {
+        this.pieces = this.pieces.filter((p) => !m.rm.includes(p.id));
+        if (m.n) { const np = gp(m.n); np.born = this.time; this.pieces.push(np); }
+        this.scores = m.scores;
+        this.combo = m.combo;
+        this.best = Math.max(this.best, Math.min(m.tier, TIERS - 1));
+        this.mergeFx(m.x, m.y, m.tier, m.pts, m.by);
+        this.ui.onScore(this);
+        break;
+      }
+      case 'fall': {
+        const p = this.pieces.find((q) => q.id === m.id);
+        this.scores = m.scores;
+        this.lives = m.lives;
+        if (p) { p.fallen = true; this.fallFx(p, m.to); }
+        this.ui.onScore(this);
+        break;
+      }
+      case 'rm':
+        this.pieces = this.pieces.filter((p) => p.id !== m.id);
         break;
       case 'snap':
         for (const [id, x, y, a] of m.b) {
@@ -280,8 +371,8 @@ export class Match {
       case 'over':
         this.phase = 'over';
         this.hang = null;
-        sfx.fall();
-        setTimeout(() => this.alive && this.ui.onOver(this, m.loser), 1400);
+        this.scores = m.r.scores || this.scores;
+        setTimeout(() => this.alive && this.ui.onOver(this, m.r), 700);
         break;
     }
   }
@@ -304,6 +395,7 @@ export class Match {
     this.time += DT;
     if (this.authority) {
       stepEngine(this.engine);
+      if (this.phase !== 'over') this.doMerges();
       for (const p of this.pieces) { p.x = p.body.position.x; p.y = p.body.position.y; p.a = p.body.angle; }
       if (this.phase === 'fall' || this.phase === 'aim') this.checkFall();
       if (this.phase === 'fall') this.updateSettle();
@@ -317,37 +409,36 @@ export class Match {
       }
     }
     const h = this.hang;
-    if (h) {
-      h.angle += (h.target - h.angle) * 0.3;
-      if (this.players[this.cur].kind === 'remote') h.x += (h.tx - h.x) * 0.35;
-    }
+    if (h && this.players[this.cur].kind === 'remote') h.x += (h.tx - h.x) * 0.35;
     if (this.isMyTurn() && this.aimDirty && this.time - this.lastAimSent > 0.066) {
-      this.send({ t: 'aim', x: Math.round(h.x * 10) / 10, a: h.target });
+      this.send({ t: 'aim', x: Math.round(h.x * 10) / 10 });
       this.lastAimSent = this.time;
       this.aimDirty = false;
     }
-  }
-
-  heightMeters() {
-    return Math.max(0, -this.top) / 100;
+    for (const f of this.fx) f.t += DT;
+    this.fx = this.fx.filter((f) => f.t < (f.life || 1));
   }
 
   // ---------- 描画 ----------
 
   render(ctx, VH) {
-    const target = Math.min(-VH * 0.64, this.spawnY - 330);
+    const target = Math.min(-VH * 0.62, this.spawnY - 300);
     this.camY = this.camY == null ? target : this.camY + (target - this.camY) * 0.06;
 
     drawBackground(ctx, this.bg, VH, this.camY);
     ctx.save();
     ctx.translate(VW / 2, -this.camY);
     drawStageBack(ctx);
-    for (const p of this.pieces) drawPiece(ctx, p.def, p.x, p.y, p.a);
+    for (const p of this.pieces) {
+      // 生まれたての進化はぽよんと大きくなる
+      const age = p.born != null ? this.time - p.born : 9;
+      const s = age < 0.3 ? 0.6 + 0.4 * easeOutBack(age / 0.3) : 1;
+      drawPiece(ctx, p.def, p.x, p.y, p.a, null, s);
+    }
     const h = this.hang;
     if (h) {
-      // 落下ガイド
       ctx.save();
-      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
       ctx.lineWidth = 3;
       ctx.setLineDash([10, 12]);
       ctx.beginPath();
@@ -355,25 +446,67 @@ export class Match {
       ctx.lineTo(h.x, 0);
       ctx.stroke();
       ctx.restore();
-      const col = this.players[this.cur].color;
-      drawPiece(ctx, h.def, h.x, h.y, h.angle, col);
+      drawPiece(ctx, h.def, h.x, h.y, 0, this.players[this.cur].color);
     }
     if (DEBUG && this.authority) drawDebug(ctx, this.pieces);
     drawStageFront(ctx);
+    for (const f of this.fx) drawFx(ctx, f);
     ctx.restore();
   }
 }
 
 // ---------- 描画ヘルパー ----------
 
-export function drawPiece(ctx, def, x, y, a, glow) {
-  const img = IMG[def.id];
+const easeOutBack = (t) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
+
+export function drawPiece(ctx, def, x, y, a, glow, s = 1) {
+  const img = IMG[def.pid];
   if (!img) return;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(a);
+  if (s !== 1) ctx.scale(s, s);
   if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 24; }
   ctx.drawImage(img, def.tl.x, def.tl.y, def.dw, def.dh);
+  ctx.restore();
+}
+
+function drawFx(ctx, f) {
+  const life = f.life || 1;
+  const k = f.t / life;
+  ctx.save();
+  if (f.kind === 'ring') {
+    ctx.globalAlpha = Math.max(0, 1 - k * 1.6);
+    ctx.strokeStyle = f.col;
+    ctx.lineWidth = 10 * (1 - k) + 2;
+    ctx.shadowColor = f.col;
+    ctx.shadowBlur = 20;
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, f.r * (0.6 + k * 1.1), 0, Math.PI * 2);
+    ctx.stroke();
+    // 火の粉
+    ctx.fillStyle = f.col;
+    for (let i = 0; i < 10; i++) {
+      const an = i * 0.628 + f.x * 0.01;
+      const d = f.r * (0.5 + k * 1.6);
+      ctx.beginPath();
+      ctx.arc(f.x + Math.cos(an) * d, f.y + Math.sin(an) * d, 5 * (1 - k), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    ctx.globalAlpha = k < 0.75 ? 1 : Math.max(0, (1 - k) * 4);
+    ctx.font = `${f.size}px "Yuji Syuku", serif`;
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = 'rgba(20,8,30,0.9)';
+    const y = f.y - k * 60;
+    const sc = k < 0.15 ? 0.6 + k / 0.15 * 0.4 : 1;
+    ctx.translate(f.x, y);
+    ctx.scale(sc, sc);
+    ctx.strokeText(f.text, 0, 0);
+    ctx.fillStyle = f.col;
+    ctx.fillText(f.text, 0, 0);
+  }
   ctx.restore();
 }
 
@@ -398,7 +531,7 @@ export function drawBackground(ctx, bgId, VH, camY) {
   const sky = img.sky;
   const bgH = VH * 0.82;
   const bgW = bgH * img.width / img.height;
-  const par = Math.max(0, (-VH * 0.64 - camY) * 0.25);   // 塔が高くなると背景がゆっくり下がる
+  const par = Math.max(0, (-VH * 0.62 - camY) * 0.25);
   const y0 = VH * 0.98 - bgH + par;
   const g = ctx.createLinearGradient(0, 0, 0, Math.max(1, y0));
   g.addColorStop(0, sky.high);
@@ -420,16 +553,14 @@ function deco(ctx, id, cx, bottom, w) {
   ctx.drawImage(img, cx - w / 2, bottom - h, w, h);
 }
 
-// 土台の奥側 (木・岩・台座)。当たり判定なしの飾り
+// 土台の奥側 (岩・台座)。当たり判定なしの飾り
 function drawStageBack(ctx) {
   const W = PLATFORM.w;
-  // 浮島 (岩)
   const rock = IMG['deco:isi'];
   if (rock) {
-    const rw = W + 110;
+    const rw = W + 90;
     ctx.drawImage(rock, -rw / 2, -14, rw, 230);
   }
-  // 台座
   const x0 = -W / 2, y0 = 0;
   ctx.save();
   ctx.fillStyle = '#5a2d1c';
@@ -441,14 +572,13 @@ function drawStageBack(ctx) {
   ctx.fillStyle = wood;
   roundRect(ctx, x0, y0, W, PLATFORM.h, 8);
   ctx.fill();
-  ctx.fillStyle = '#b3261e';                        // 朱塗りの帯
+  ctx.fillStyle = '#b3261e';
   ctx.fillRect(x0, y0 + PLATFORM.h - 12, W, 8);
   ctx.fillStyle = 'rgba(255,255,255,0.25)';
   ctx.fillRect(x0 + 6, y0 + 3, W - 12, 3);
   ctx.restore();
 }
 
-// 土台の手前側 (草・花)
 function drawStageFront(ctx) {
   const W = PLATFORM.w;
   deco(ctx, 'hana1', -W / 2 + 60, 104, 50);
