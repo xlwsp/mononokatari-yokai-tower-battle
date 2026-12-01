@@ -220,11 +220,17 @@ export function emblemSVG(tier, div = 0, size = 64) {
     s += `<ellipse cx="50" cy="12" rx="22" ry="5" fill="none" stroke="${mid}" stroke-width="3"/>`;   // 光輪
     s += `<path d="M14 84 C10 76 20 70 26 74 C28 66 40 66 42 74 C46 68 58 68 60 76 C64 70 76 70 76 78 C84 76 90 84 84 90 L18 92 C12 92 10 88 14 84 Z" fill="#fff" stroke="${mid}" stroke-width="2"/>`; // 雲
   }
-  // 真ん中に 段の数字 (1〜5)。仙人は「仙」。数字なし (div=0) のときは ランクの漢字
-  const mark = tier >= 6 ? '仙' : div ? String(div) : MARK[tier];
-  const isNum = /^[0-9]$/.test(mark);
-  const ty = (tier === 4 ? 58 : tier === 6 ? 58 : 62) + (isNum ? 4 : 0);
-  const fs = isNum ? (tier === 4 ? 38 : 44) : (tier === 4 ? 24 : 28);
-  s += `<text x="50" y="${ty}" text-anchor="middle" font-family="Yuji Syuku, serif" font-weight="700" font-size="${fs}" fill="${isNum ? '#fffaf0' : lo}" stroke="${isNum ? lo : hi}" stroke-width="${isNum ? 6 : 0.8}" stroke-linejoin="round" paint-order="stroke">${mark}</text>`;
+  // 真ん中に 段のローマ数字 (I〜V)。仙人は「仙」。段なし (div=0) のときは ランクの漢字
+  const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
+  const isNum = tier < 6 && div > 0;
+  const mark = tier >= 6 ? '仙' : isNum ? ROMAN[div] : MARK[tier];
+  if (isNum) {
+    const fs = [0, 42, 38, 31, 33, 40][div] * (tier === 4 ? 0.85 : 1);
+    const ty = (tier === 4 ? 47 : tier === 6 ? 50 : 54) + fs * 0.36;
+    s += `<text x="50" y="${ty.toFixed(1)}" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="${fs.toFixed(1)}" letter-spacing="-1" fill="#fffaf0" stroke="${lo}" stroke-width="6" stroke-linejoin="round" paint-order="stroke">${mark}</text>`;
+  } else {
+    const ty = tier === 4 ? 58 : tier === 6 ? 58 : 62;
+    s += `<text x="50" y="${ty}" text-anchor="middle" font-family="Yuji Syuku, serif" font-size="${tier === 4 ? 24 : 28}" fill="${lo}" stroke="${hi}" stroke-width=".8" paint-order="stroke">${mark}</text>`;
+  }
   return s + '</svg>';
 }
