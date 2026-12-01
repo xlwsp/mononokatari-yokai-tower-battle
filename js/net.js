@@ -109,6 +109,7 @@ export class Net {
       conn.on('open', () => conn.send({ t: 'hello', v: PROTOCOL }));
       conn.on('data', (m) => {
         if (m?.t === 'welcome') {
+          if (this.conn) { finish(false, conn); return; }    // 別の入り口で先に決まっていた
           conn.off('data');
           this._attach(conn);
           this.role = 'guest';
@@ -205,6 +206,77 @@ export class Net {
     throw new Error('つながりませんでした');
   }
 
+  /**
+   * ランクマッチ: plan の順に待合所 (lobby) を見て回る。
+   *   誰かが待っていれば そこへつなぐ (guest)。空いていれば その待合所に自分も並ぶ (host)。
+   *   並んだ待合所は全部 同時に待ち、最初に来た人と対戦する。
+   *   plan: [{ lobby, after(ms) }] — after ミリ秒たってから その待合所も使う (優先順位づけ)
+   * 'host' | 'guest' | null(キャンセル) を返す
+   */
+  async rankMatch(plan, onStatus) {
+    const SL = 4;
+    const t0 = Date.now();
+    this.hostPeers = [];
+    let won;
+    const result = new Promise((r) => (won = r));
+    this._resolveWait = () => won(null);
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const host = (peer) => {
+      this.hostPeers.push(peer);
+      peer.on('connection', (conn) => {
+        conn.on('data', (m) => {
+          if (m?.t !== 'hello') return;
+          if (this.conn || this.connecting || m.v !== PROTOCOL || this.cancelled) {
+            conn.send({ t: 'busy' });
+            setTimeout(() => conn.close(), 300);
+            return;
+          }
+          conn.send({ t: 'welcome', v: PROTOCOL });
+          conn.off('data');
+          this._attach(conn);
+          this.role = 'host';
+          this.peer = peer;
+          try { peer.disconnect(); } catch (e) { /* 無視 */ }
+          won('host');
+        });
+      });
+    };
+    const visit = async (lobby) => {
+      for (let i = 0; i < SL; i++) {
+        if (this.cancelled || this.conn) return;
+        const id = PREFIX + 'rank-' + lobby + '-' + i;
+        const r = await newPeer(id);
+        if (this.cancelled || this.conn) { r.peer.destroy(); return; }
+        if (!r.err) { host(r.peer); return; }          // 空いていた → ここで待つ
+        r.peer.destroy();
+        if (r.err !== 'unavailable-id') throw new Error(r.err);
+        onStatus?.('あいてに つないでいます…');
+        const g = await newPeer(null);
+        if (g.err) { g.peer.destroy(); throw new Error(g.err); }
+        this.extraPeers.push(g.peer);
+        this.connecting = true;
+        const ok = await this._connect(g.peer, id, 5000);
+        this.connecting = false;
+        if (ok && !this.cancelled) { this.peer = g.peer; won('guest'); return; }
+        g.peer.destroy();
+        onStatus?.('あいてを さがしています…');
+      }
+    };
+    (async () => {
+      for (const p of plan) {
+        const d = t0 + (p.after || 0) - Date.now();
+        if (d > 0) await sleep(d);
+        if (this.cancelled || this.conn) return;
+        try { await visit(p.lobby); } catch (e) { /* その待合所は あきらめる */ }
+      }
+    })();
+    onStatus?.('あいてを さがしています…');
+    const role = await result;
+    for (const p of this.hostPeers) if (p !== this.peer) { try { p.destroy(); } catch (e) { /* 無視 */ } }
+    this.hostPeers = [];
+    return this.cancelled ? null : role;
+  }
+
   cancel() {
     this.cancelled = true;
     this._resolveWait?.(false);
@@ -216,7 +288,8 @@ export class Net {
     this.conn = null;
     this.onClose = null;
     try { conn?.close(); } catch (e) { /* 無視 */ }
-    for (const p of [this.peer, ...this.extraPeers]) { try { p?.destroy(); } catch (e) { /* 無視 */ } }
+    for (const p of [this.peer, ...this.extraPeers, ...(this.hostPeers || [])]) { try { p?.destroy(); } catch (e) { /* 無視 */ } }
+    this.hostPeers = [];
     this.peer = null;
     this.extraPeers = [];
     this.listeners.clear();

@@ -23,8 +23,6 @@ export function rankOf(rp) {
   return { tier, name: TIER_NAMES[tier], label: TIER_NAMES[tier] + div, div, pts: rp % PER, color: TIER_COLORS[tier] };
 }
 
-/** ブロンズ・シルバーは相手がいなければ bot と対戦 */
-export const botEligible = (rp) => rp < 2 * DIVS * PER;
 
 /**
  * ランク戦の開始時に呼ぶ: 途中で抜けたら負け扱いになるよう、先に -20 しておく
@@ -58,11 +56,31 @@ export function describeChange(res) {
   return s;
 }
 
+/**
+ * ランクマッチの待合所の順番
+ *   同じランク帯 (ゴールド1〜5 など) なら だれとでも。
+ *   各帯の 5 の人は、まず 1つ上の帯の 1〜3 の人を優先して探し、見つからなければ 自分の帯にも広げる。
+ *   待合所: b{帯} = その帯の全員 / p{帯} = その帯の 1〜3 と、1つ下の帯の 5 が会う場所
+ */
+export const WIDEN_MS = 8000;
+export function matchPlan(rp) {
+  const r = rankOf(rp);
+  const T = r.tier;
+  if (r.div === 5 && T < 6) return [{ lobby: 'p' + (T + 1), after: 0 }, { lobby: 'b' + T, after: WIDEN_MS }];
+  const plan = [{ lobby: 'b' + T, after: 0 }];
+  if (T >= 1 && r.div <= 3) plan.push({ lobby: 'p' + T, after: 0 });
+  return plan;
+}
+
 const BOT_NAMES = ['たぬ吉', 'こんこん丸', 'ゆきんこ', 'あずき洗い', 'ろくろ', 'ぬらりん', 'からす天', 'ひとだま', 'かさお', 'のっぺ', 'すねこ', 'ざしき'];
 
 /** 自分のランク付近の bot を作る */
 export function makeBot(rp) {
-  const r = Math.max(0, rp + (Math.floor(Math.random() * 5) - 2) * 40);
+  // 自分と同じランク帯の中で、近いランクにする
+  let r = Math.max(0, rp + (Math.floor(Math.random() * 5) - 2) * 40);
+  const t = rankOf(rp).tier;
+  if (t < 6) r = Math.max(t * DIVS * PER, Math.min((t + 1) * DIVS * PER - 1, r));
+  else r = Math.max(SENNIN_AT, r);
   return {
     name: BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)],
     rp: r,
@@ -71,21 +89,34 @@ export function makeBot(rp) {
 }
 
 /**
- * bot の強さをランクに合わせて決める (ブロンズ1 でいちばん弱く、シルバー5 で「ふつう」より少し強い)
+ * bot の強さをランクに合わせて決める
+ *   ブロンズ1 がいちばん弱く、シルバー5 で「ふつう」より少し強い、プラチナで「つよい」くらい、
+ *   ダイヤ・マスターはさらに上、仙人で最強
  *   candidates: 試す位置の数 / steps: 先読みの長さ / noiseX: 狙いのブレ(px)
  *   pickTop: 上位何割から選ぶか (大きいほど適当) / blunder: まったく考えずに落とす確率
  */
 export function botLevel(rp) {
-  const k = Math.max(0, Math.min(1, rp / (2 * DIVS * PER)));   // 0 (ブロンズ1) 〜 1 (シルバー5)
-  const lerp = (a, b) => a + (b - a) * k;
-  return {
-    candidates: Math.round(lerp(5, 16)),
-    steps: Math.round(lerp(110, 200)),
-    noiseX: lerp(60, 5),
-    pickTop: lerp(0.75, 0.1),
-    blunder: lerp(0.22, 0),
-    budget: Math.round(lerp(700, 1800)),
-  };
+  // 目安になる強さ (rp → 設定)。間は なめらかに つなぐ
+  const P = [
+    [0,    { candidates: 5,  steps: 110, noiseX: 60, pickTop: 0.75, blunder: 0.22, budget: 700 }],   // ブロンズ1
+    [1000, { candidates: 16, steps: 200, noiseX: 5,  pickTop: 0.1,  blunder: 0,    budget: 1800 }],  // シルバー5 → ゴールド1
+    [2000, { candidates: 22, steps: 220, noiseX: 1,  pickTop: 0,    blunder: 0,    budget: 2400 }],  // プラチナ5 → ダイヤ1
+    [3000, { candidates: 30, steps: 250, noiseX: 0,  pickTop: 0,    blunder: 0,    budget: 3000, careful: 1 }], // 仙人
+  ];
+  const x = Math.max(0, Math.min(3000, rp));
+  let i = 0;
+  while (i < P.length - 2 && x > P[i + 1][0]) i++;
+  const [ra, A] = P[i], [rb, B] = P[i + 1];
+  const k = (x - ra) / (rb - ra);
+  const L = {};
+  for (const key of Object.keys(B)) {
+    const a = A[key] ?? 0, b = B[key];
+    L[key] = a + (b - a) * k;
+  }
+  L.candidates = Math.round(L.candidates);
+  L.steps = Math.round(L.steps);
+  L.budget = Math.round(L.budget);
+  return L;
 }
 
 // ---------- ランクのバッジ (SVG) ----------

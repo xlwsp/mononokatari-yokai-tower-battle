@@ -4,7 +4,7 @@ import { prepareDefs, makeChain, chainDef, TIERS, SPAWN_TIERS } from './world.js
 import { Match, VW } from './game.js';
 import { Net, normalizeWord } from './net.js';
 import { sfx, unlockAudio, isMuted, setMuted } from './sound.js';
-import { getRP, rankOf, botEligible, beginRanked, finishRanked, makeBot, emblemSVG } from './rank.js';
+import { getRP, rankOf, matchPlan, beginRanked, finishRanked, makeBot, emblemSVG } from './rank.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#game');
@@ -419,6 +419,8 @@ async function doRandomMatch() {
   }
 }
 
+// ランクマッチ: まずは人どうしのマッチングを待つ。BOT_WAIT 秒たっても だれも来なければ bot と対戦
+const BOT_WAIT = 20;
 async function doRankMatch() {
   match?.destroy();
   match = null;
@@ -426,31 +428,41 @@ async function doRankMatch() {
   session = null;
   const n = new Net();
   const rp = getRP();
-  let botTimer = null;
   const r = rankOf(rp);
-  waitScreen('ランクマッチ', `${r.label} ${r.pts}p ・ あいてを さがしています…`, () => { clearTimeout(botTimer); n.cancel(); }, 'menu');
-  if (botEligible(rp)) {
-    // ブロンズ・シルバーは しばらく見つからなければ bot と対戦
-    botTimer = setTimeout(() => {
-      if (n.conn || n.cancelled) return;
-      n.cancel();
-      const bot = makeBot(rp);
-      session = { mode: 'cpu', ranked: true, bot, oppRp: bot.rp, cpuLevel: bot.level, first: Math.random() < 0.5 ? 0 : 1 };
-      $('#waitStatus').textContent = 'あいてが 見つかりました！';
-      setTimeout(() => screen === 'wait' && startMatch(session.first, randomBg()), 700);
-    }, 6000 + Math.random() * 4000);
-  }
+  let botTimer = null, tick = null, status = 'あいてを さがしています…';
+  const t0 = performance.now();
+  const wait = BOT_WAIT + Math.random() * 5;
+  const paint = () => {
+    const sec = Math.floor((performance.now() - t0) / 1000);
+    $('#waitStatus').textContent = `${r.label} ${r.pts}p ・ ${status}（${sec}秒）`;
+  };
+  const stop = () => { clearTimeout(botTimer); clearInterval(tick); };
+  const startBot = () => {
+    if (n.conn || session) return;
+    // ちょうど人がつながろうとしている最中なら、人を優先して少し待つ
+    const pending = Object.values(n.peer?.connections || {}).some((a) => a.length);
+    if (pending && !n.cancelled) { botTimer = setTimeout(startBot, 3000); return; }
+    stop();
+    n.cancel();
+    const bot = makeBot(rp);
+    session = { mode: 'cpu', ranked: true, bot, oppRp: bot.rp, cpuLevel: bot.level, first: Math.random() < 0.5 ? 0 : 1 };
+    $('#waitStatus').textContent = 'あいてが 見つかりました！';
+    setTimeout(() => screen === 'wait' && startMatch(session.first, randomBg()), 700);
+  };
+  waitScreen('ランクマッチ', '', () => { stop(); n.cancel(); }, 'menu');
+  paint();
+  tick = setInterval(paint, 1000);
+  botTimer = setTimeout(startBot, wait * 1000);
   try {
-    const role = await n.randomMatch((st) => ($('#waitStatus').textContent = `${r.label} ${r.pts}p ・ ${st}`), 'rank-lobby-');
-    clearTimeout(botTimer);
-    if (!role || n.cancelled) return;
+    const role = await n.rankMatch(matchPlan(rp), (st) => { status = st; paint(); });
+    if (!role || n.cancelled || session) return;
+    stop();
     setupOnline(n, role, true);
   } catch (e) {
+    // 通信がうまくいかないときも bot と遊べるように
+    if (n.cancelled || session) return;
     clearTimeout(botTimer);
-    if (n.cancelled) return;
-    n.cancel();
-    show('menu');
-    toast('つながりませんでした: ' + e.message, 3500);
+    botTimer = setTimeout(startBot, Math.max(0, wait * 1000 - (performance.now() - t0)));
   }
 }
 

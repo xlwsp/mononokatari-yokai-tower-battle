@@ -35,6 +35,8 @@ export async function planMove(bodies, def, spawnY, level, chain, isAlive = () =
     if (!isAlive()) return null;
     if (performance.now() - t0 > L.budget) { c.score = -Infinity; continue; }
     c.score = evaluate(snap, def, c.x, spawnY, L.steps, chain);
+    // 上位の bot は 少しずれた場合も確かめて、ギリギリの手を避ける
+    if (L.careful > 0.3 && c.score > -50000) c.score = Math.min(c.score, evaluate(snap, def, c.x + 6, spawnY, L.steps, chain));
     if (performance.now() - sliceStart > 8) {
       await new Promise(r => setTimeout(r, 0));
       sliceStart = performance.now();
