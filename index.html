@@ -14,7 +14,23 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&family=Zen+Maru+Gothic:wght@500;700&display=swap">
-  <link rel="stylesheet" href="css/style.css">
+  <!-- stamp:start -->
+  <link rel="stylesheet" href="css/style.css?v=ae07c2b56b">
+  <script type="importmap">
+  { "imports": {
+    "./js/assets.js": "./js/assets.js?v=2b849ef34b",
+    "./js/cpu.js": "./js/cpu.js?v=78f6ab1115",
+    "./js/game.js": "./js/game.js?v=30bf8d96ad",
+    "./js/main.js": "./js/main.js?v=4303ad7a24",
+    "./js/net.js": "./js/net.js?v=fd82759a99",
+    "./js/pieces-data.js": "./js/pieces-data.js?v=69df0ff16a",
+    "./js/rank.js": "./js/rank.js?v=185a68dfd8",
+    "./js/relay.js": "./js/relay.js?v=918385ff1b",
+    "./js/sound.js": "./js/sound.js?v=38edce17cc",
+    "./js/world.js": "./js/world.js?v=b7fe003d39"
+  } }
+  </script>
+  <!-- stamp:end -->
 </head>
 <body>
 <div id="app">
@@ -35,12 +51,14 @@
     <div id="hint"></div>
     <div class="hud-bottom">
       <div class="controls">
-        <button id="btnRotL" class="round-btn rot" aria-label="左に回す">
-          <svg viewBox="0 0 48 48"><path d="M14 18a14 14 0 1 1-2 13" /><path d="M8 10v10h10" /></svg>
+        <button id="btnRotL" class="ctl-rot" aria-label="左に回す">
+          <span class="ctl-ring"><svg viewBox="0 0 48 48"><path d="M14 18a14 14 0 1 1-2 13" /><path d="M8 10v10h10" /></svg></span>
+          <small>左に回す</small>
         </button>
-        <button id="btnDrop" class="drop-btn">落とす</button>
-        <button id="btnRotR" class="round-btn rot" aria-label="右に回す">
-          <svg viewBox="0 0 48 48"><path d="M34 18a14 14 0 1 0 2 13" /><path d="M40 10v10H30" /></svg>
+        <button id="btnDrop" class="btn ctl-drop"><em>落</em>おとす</button>
+        <button id="btnRotR" class="ctl-rot" aria-label="右に回す">
+          <span class="ctl-ring"><svg viewBox="0 0 48 48"><path d="M34 18a14 14 0 1 0 2 13" /><path d="M40 10v10H30" /></svg></span>
+          <small>右に回す</small>
         </button>
       </div>
       <div id="chain" aria-label="進化の順番"></div>
@@ -178,7 +196,7 @@
     <h2 class="screen-title">遊び方</h2>
     <div class="scroll help">
       <p><b>おなじ妖怪</b>どうしが くっつくと <b>合体</b>して、つぎの姿に <b>進化</b>するよ。</p>
-      <p>ドラッグで 左右に うごかして、<b>回転</b>ボタンで 45°ずつ まわし、<b>落とす</b>ボタンで 落とす。</p>
+      <p>ドラッグで 左右に うごかして、<b>回転</b>ボタンで 45°ずつ まわし、<b>おとす</b>ボタンで 落とす。</p>
       <p>合体させた人に 点が入る。進化するほど 点は 2倍、4倍…！ つづけて合体すると <b>連鎖</b>で さらに倍。</p>
       <p>台から 1体でも 落としたら <b>その人の負け</b>！</p>
       <p>落とさずに ひとり15手ずつ おわったら、点の多いほうの 勝ち。</p>
@@ -239,6 +257,6 @@
 <script src="lib/matter.min.js"></script>
 <script src="lib/decomp.min.js"></script>
 <script src="lib/peerjs.min.js"></script>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js?v=4303ad7a24"></script>
 </body>
 </html>

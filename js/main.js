@@ -63,7 +63,7 @@ const ui = {
     for (const b of ['#btnRotL', '#btnRotR', '#btnDrop']) $(b).classList.toggle('disabled', !mine);
     const hint = $('#hint');
     if (mine && m.turn < 2) {
-      hint.textContent = 'ドラッグで うごかして「落とす」ボタン';
+      hint.textContent = 'ドラッグで うごかして「おとす」で落とす';
       hint.classList.add('show');
     } else if (!mine && p.kind === 'cpu') {
       hint.textContent = `${p.name}が考え中…`;

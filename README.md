@@ -34,6 +34,12 @@ python3 -m http.server 8777
 を実行して http://localhost:8777/ を開く (ES Modules を使うので file:// では動きません)。
 `?debug` を付けると当たり判定が表示されます。
 
+## 公開する前に
+```
+python3 tools/stamp.py
+```
+で CSS・JS の URL に版番号を付ける (スマホのキャッシュで古いファイルが混ざらないように)。
+
 ## 画像を差し替えたとき
 `images/` に元画像を置いて
 ```
