@@ -7,10 +7,11 @@ export function unlockAudio() {
     if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
     if (ac.state === 'suspended') ac.resume();
   } catch (e) { /* 音が出なくてもゲームは続ける */ }
+  bgm.unlock();
 }
 
 export function isMuted() { return muted; }
-export function setMuted(v) { muted = v; localStorage.setItem('mute', v ? '1' : '0'); }
+export function setMuted(v) { muted = v; localStorage.setItem('mute', v ? '1' : '0'); bgm.sync(); }
 
 function tone(freq, dur, { type = 'sine', vol = 0.15, slide = 0, delay = 0 } = {}) {
   if (!ac || muted) return;
@@ -52,3 +53,45 @@ export const sfx = {
   win: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, { type: 'triangle', vol: 0.12, delay: i * 0.11 })),
   lose: () => [392, 330, 262].forEach((f, i) => tone(f, 0.25, { type: 'triangle', vol: 0.1, delay: i * 0.16 })),
 };
+
+// ---------- BGM (音声ファイル) ----------
+// ブラウザは 画面を一度タップするまで 音を出せないので、want だけ覚えておいて unlock 後に鳴らす
+const TRACKS = { title: 'assets/bgm/title.m4a' };
+const BGM_VOL = 0.45;
+let bgmEl = null, bgmWant = null, bgmFade = null, bgmUnlocked = false;
+
+function fadeTo(el, vol, ms, then) {
+  clearInterval(bgmFade);
+  const from = el.volume, t0 = performance.now();
+  bgmFade = setInterval(() => {
+    const k = Math.min(1, (performance.now() - t0) / ms);
+    el.volume = from + (vol - from) * k;
+    if (k >= 1) { clearInterval(bgmFade); then?.(); }
+  }, 30);
+}
+
+function bgmSync() {
+  const want = muted || document.hidden || !bgmUnlocked ? null : bgmWant;
+  if (want) {
+    if (!bgmEl || bgmEl.dataset.track !== want) {
+      bgmEl?.pause();
+      bgmEl = new Audio(TRACKS[want]);
+      bgmEl.dataset.track = want;
+      bgmEl.loop = true;
+      bgmEl.volume = 0;
+    }
+    if (bgmEl.paused) bgmEl.play().catch(() => { /* まだ鳴らせない */ });
+    fadeTo(bgmEl, BGM_VOL, 800);
+  } else if (bgmEl && !bgmEl.paused) {
+    const el = bgmEl;
+    fadeTo(el, 0, 500, () => el.pause());
+  }
+}
+
+export const bgm = {
+  play(track) { bgmWant = track; bgmSync(); },
+  stop() { bgmWant = null; bgmSync(); },
+  unlock() { if (!bgmUnlocked) { bgmUnlocked = true; bgmSync(); } },
+  sync: bgmSync,
+};
+document.addEventListener('visibilitychange', bgmSync);

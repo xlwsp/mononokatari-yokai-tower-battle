@@ -3,7 +3,7 @@ import { loadAll, BG_IDS } from './assets.js';
 import { prepareDefs, makeChain, chainDef, TIERS, SPAWN_TIERS } from './world.js';
 import { Match, VW, TURN_LIMIT } from './game.js';
 import { Net, normalizeWord } from './net.js';
-import { sfx, unlockAudio, isMuted, setMuted } from './sound.js';
+import { sfx, unlockAudio, isMuted, setMuted, bgm } from './sound.js';
 import { getRP, rankOf, matchPlan, unlockTitles, getTitle, getTitles, setTitle, titleName, TITLES, beginRanked, finishRanked, makeBot, emblemSVG } from './rank.js';
 
 const $ = (s) => document.querySelector(s);
@@ -26,6 +26,7 @@ window.__net = () => net;
 function show(name) {
   screen = name;
   if (name === 'menu') updateRankBadges();
+  if (name === 'game') bgm.stop(); else bgm.play('title');
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === 'scr-' + name));
   $('#hud').hidden = name !== 'game';
   $('#pause').hidden = true;
