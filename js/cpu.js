@@ -13,7 +13,9 @@ export const LEVELS = {
 };
 
 export async function planMove(bodies, def, spawnY, level, chain, isAlive = () => true, rng = Math.random) {
-  const L = LEVELS[level] || LEVELS.normal;
+  const L = typeof level === 'object' ? level : (LEVELS[level] || LEVELS.normal);
+  // うっかり: 考えずにそのへんへ落とす
+  if (L.blunder && rng() < L.blunder) return { x: (rng() * 2 - 1) * (PLATFORM.w / 2 - 10), score: 0 };
   const snap = bodies.map(b => ({
     def: b.def, x: b.position.x, y: b.position.y, a: b.angle,
     vx: b.velocity.x, vy: b.velocity.y, av: b.angularVelocity,

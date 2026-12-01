@@ -66,7 +66,25 @@ export function makeBot(rp) {
   return {
     name: BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)],
     rp: r,
-    level: rp < DIVS * PER ? 'easy' : 'normal',
+    level: botLevel(r),
+  };
+}
+
+/**
+ * bot の強さをランクに合わせて決める (ブロンズ1 でいちばん弱く、シルバー5 で「ふつう」より少し強い)
+ *   candidates: 試す位置の数 / steps: 先読みの長さ / noiseX: 狙いのブレ(px)
+ *   pickTop: 上位何割から選ぶか (大きいほど適当) / blunder: まったく考えずに落とす確率
+ */
+export function botLevel(rp) {
+  const k = Math.max(0, Math.min(1, rp / (2 * DIVS * PER)));   // 0 (ブロンズ1) 〜 1 (シルバー5)
+  const lerp = (a, b) => a + (b - a) * k;
+  return {
+    candidates: Math.round(lerp(5, 16)),
+    steps: Math.round(lerp(110, 200)),
+    noiseX: lerp(60, 5),
+    pickTop: lerp(0.75, 0.1),
+    blunder: lerp(0.22, 0),
+    budget: Math.round(lerp(700, 1800)),
   };
 }
 
