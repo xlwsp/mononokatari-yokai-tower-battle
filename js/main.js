@@ -181,8 +181,7 @@ function showRankChange(res) {
     const r = rankOf(Math.round(v));
     const pct = r.tier >= 6 ? Math.min(100, r.pts) : r.pts;
     g.style.setProperty('--rc', r.color);
-    if (q('.rg-emblem').dataset.l !== r.label) { q('.rg-emblem').innerHTML = emblemSVG(r.tier, 0, 56); q('.rg-emblem').dataset.l = r.label; }
-    q('.rg-num').textContent = r.tier >= 6 ? '' : r.div;
+    if (q('.rg-emblem').dataset.l !== r.label) { q('.rg-emblem').innerHTML = emblemSVG(r.tier, r.div, 56); q('.rg-emblem').dataset.l = r.label; }
     q('.rg-pts').textContent = r.pts;
     q('.rg-fill').style.width = pct + '%';
     // ghost: 増えた (or 減った) ぶんを別の色で見せる。段が変わったら新しい段の中だけ
@@ -224,9 +223,9 @@ function showPromo(r, big, title = null) {
   const el = $('#promo');
   el.style.setProperty('--rc', r.color);
   el.classList.toggle('big', big);
-  el.querySelector('.promo-emblem').innerHTML = emblemSVG(r.tier, 0, big ? 200 : 170);
+  el.querySelector('.promo-emblem').innerHTML = emblemSVG(r.tier, r.div, big ? 200 : 170);
   el.querySelector('.promo-title').textContent = big ? 'ランク アップ' : '昇 格';
-  el.querySelector('.promo-name').textContent = r.tier >= 6 ? '' : r.div;
+  el.querySelector('.promo-name').textContent = '';
   el.querySelector('.promo-get').textContent = title != null ? `称号「${titleName(title)}」を 手に入れた！` : '';
   const sp = el.querySelector('.promo-sparks');
   sp.innerHTML = '';
@@ -250,7 +249,7 @@ function showPromo(r, big, title = null) {
 // ランクは 文字ではなく「バッジの絵 + 段の数字」で見せる
 function rankIcon(rp, size = 24) {
   const r = rankOf(rp);
-  return `<span class="rk" style="--rc:${r.color}">${emblemSVG(r.tier, 0, size)}${r.tier >= 6 ? '' : `<b class="rk-n" style="font-size:${Math.round(size * 0.62)}px">${r.div}</b>`}</span>`;
+  return `<span class="rk" style="--rc:${r.color}">${emblemSVG(r.tier, r.div, size)}</span>`;
 }
 
 function myName() { return localStorage.getItem('name') || ''; }
