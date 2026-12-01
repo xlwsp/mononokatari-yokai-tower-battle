@@ -47,6 +47,7 @@ export const sfx = {
     tone(big ? 2093 : 1568, 0.6, { type: 'sine', vol: 0.08, delay: 0.25 + notes.length * 0.09 });
     tone(90, 0.5, { vol: 0.25, slide: -40 });
   },
+  tick: () => tone(1200, 0.05, { type: 'square', vol: 0.05 }),
   fall: () => tone(600, 0.6, { type: 'sawtooth', vol: 0.08, slide: -500 }),
   win: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, { type: 'triangle', vol: 0.12, delay: i * 0.11 })),
   lose: () => [392, 330, 262].forEach((f, i) => tone(f, 0.25, { type: 'triangle', vol: 0.1, delay: i * 0.16 })),

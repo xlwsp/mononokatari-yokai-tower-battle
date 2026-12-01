@@ -14,6 +14,8 @@ const { Events } = globalThis.Matter;
 
 export const VW = 720;                 // 論理座標の画面幅
 export const MOVES_EACH = 15;          // 対戦: ひとり何手か
+export const TURN_LIMIT = 20;          // 落とすまでの制限時間 (秒)。過ぎたら その場で落ちる
+const REMOTE_GRACE = 1;                // オンラインの相手の番は 通信の遅れぶん少し待つ
 const TOP_BONUS = 4096;                // 最上段どうしの合体
 const HANG_LIMIT = VW / 2 - 40;
 const Q = Math.PI / 4;                 // 回転ボタン1回 = 45°
@@ -77,6 +79,27 @@ export class Match {
     this.unsub?.();
   }
 
+  /** 自分の番の残り秒数 (CPU の番・番でないときは null) */
+  timeLeft() {
+    if (this.phase !== 'aim' || !this.hang || this.players[this.cur].kind === 'cpu') return null;
+    return Math.max(0, TURN_LIMIT - (this.time - this.turnStart));
+  }
+
+  updateTimer() {
+    const left = this.timeLeft();
+    if (left == null) return;
+    const kind = this.players[this.cur].kind;
+    // 残り5秒からカチカチ (自分の番だけ)
+    const sec = Math.ceil(left);
+    if (kind === 'human' && sec <= 5 && sec !== this.lastTickSec && left > 0) { this.lastTickSec = sec; sfx.tick?.(); }
+    if (kind === 'human' && left <= 0) {
+      if (this.authority) this.drop(this.hang.x, this.hang.target);
+      else if (this.phase === 'aim') this.requestDrop();
+    } else if (kind === 'remote' && this.authority && this.time - this.turnStart >= TURN_LIMIT + REMOTE_GRACE) {
+      this.drop(this.hang.tx, this.hang.target);
+    }
+  }
+
   movesLeft() {
     return this.solo ? null : Math.max(0, Math.ceil((this.totalTurns - this.turn) / 2));
   }
@@ -107,6 +130,8 @@ export class Match {
   }
 
   setHang(def) {
+    this.turnStart = this.time;
+    this.lastTickSec = null;
     this.hang = { def, x: 0, tx: 0, y: this.spawnY, angle: 0, target: 0 };
     this.input.id = null;
   }
@@ -397,8 +422,10 @@ export class Match {
       if (this.phase === 'fall' || this.phase === 'aim') this.checkFall();
       if (this.phase === 'fall') this.updateSettle();
       this.updateCpu();
+      this.updateTimer();
       this.sendSnapshots();
     } else {
+      this.updateTimer();
       for (const p of this.pieces) {
         p.x += (p.tx - p.x) * 0.35;
         p.y += (p.ty - p.y) * 0.35;

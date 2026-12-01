@@ -1,7 +1,7 @@
 // 画面遷移・入力・ループ
 import { loadAll, BG_IDS } from './assets.js';
 import { prepareDefs, makeChain, chainDef, TIERS, SPAWN_TIERS } from './world.js';
-import { Match, VW } from './game.js';
+import { Match, VW, TURN_LIMIT } from './game.js';
 import { Net, normalizeWord } from './net.js';
 import { sfx, unlockAudio, isMuted, setMuted } from './sound.js';
 import { getRP, rankOf, matchPlan, unlockTitles, getTitle, getTitles, setTitle, titleName, TITLES, beginRanked, finishRanked, makeBot, emblemSVG } from './rank.js';
@@ -723,6 +723,21 @@ function frame(now) {
   }
   ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
   match.render(ctx, VH);
+  drawTimer();
+}
+
+// 制限時間の表示 (看板の下の ゲージ + 秒数)
+function drawTimer() {
+  const el = $('#timer');
+  const left = match.timeLeft();
+  if (left == null) { if (!el.hidden) el.hidden = true; return; }
+  el.hidden = false;
+  const k = left / TURN_LIMIT;
+  el.querySelector('.tm-fill').style.width = (k * 100).toFixed(1) + '%';
+  const sec = Math.ceil(left);
+  const num = el.querySelector('.tm-num');
+  if (num.textContent !== String(sec)) num.textContent = sec;
+  el.classList.toggle('hurry', left <= 5);
 }
 
 // オンラインのホストは物理計算を担当しているので、タブが裏に回っても進め続ける

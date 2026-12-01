@@ -15,18 +15,18 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&family=Zen+Maru+Gothic:wght@500;700&display=swap">
   <!-- stamp:start -->
-  <link rel="stylesheet" href="css/style.css?v=ae07c2b56b">
+  <link rel="stylesheet" href="css/style.css?v=de96b62657">
   <script type="importmap">
   { "imports": {
     "./js/assets.js": "./js/assets.js?v=2b849ef34b",
     "./js/cpu.js": "./js/cpu.js?v=78f6ab1115",
-    "./js/game.js": "./js/game.js?v=30bf8d96ad",
-    "./js/main.js": "./js/main.js?v=c2a188e731",
+    "./js/game.js": "./js/game.js?v=de823dca56",
+    "./js/main.js": "./js/main.js?v=ce30ffb9ff",
     "./js/net.js": "./js/net.js?v=fd82759a99",
     "./js/pieces-data.js": "./js/pieces-data.js?v=69df0ff16a",
     "./js/rank.js": "./js/rank.js?v=73df123328",
     "./js/relay.js": "./js/relay.js?v=918385ff1b",
-    "./js/sound.js": "./js/sound.js?v=38edce17cc",
+    "./js/sound.js": "./js/sound.js?v=89f1a601cf",
     "./js/world.js": "./js/world.js?v=b7fe003d39"
   } }
   </script>
@@ -45,6 +45,7 @@
           <div id="turnLabel"></div>
           <div id="pieceName"></div>
         </div>
+        <div id="timer" hidden><i class="tm-fill"></i><b class="tm-num">20</b></div>
       </div>
       <div id="nextBox"><span>次</span><img id="nextImg" alt=""></div>
     </div>
@@ -200,6 +201,7 @@
       <p>合体させた人に 点が入る。進化するほど 点は 2倍、4倍…！ つづけて合体すると <b>連鎖</b>で さらに倍。</p>
       <p>台から 1体でも 落としたら <b>その人の負け</b>！</p>
       <p>落とさずに ひとり15手ずつ おわったら、点の多いほうの 勝ち。</p>
+      <p>1手の 持ち時間は <b>20秒</b>。すぎると その場で 落ちるよ。</p>
       <p class="small">進化の順番は 試合ごとに かわるよ。画面下の 絵巻を 見てね。ひとりで遊ぶときは 落としたら おしまい。</p>
     </div>
     <div class="btns">
@@ -256,6 +258,6 @@
 <script src="lib/matter.min.js"></script>
 <script src="lib/decomp.min.js"></script>
 <script src="lib/peerjs.min.js"></script>
-<script type="module" src="js/main.js?v=c2a188e731"></script>
+<script type="module" src="js/main.js?v=ce30ffb9ff"></script>
 </body>
 </html>
