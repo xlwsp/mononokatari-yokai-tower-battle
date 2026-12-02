@@ -272,7 +272,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(120,70,30,.6), 0 0 0 3px rgba(60,25,12,.75), 0 4px 10px rgba(0,0,0,.5);
 }
 #chain .ch { position: relative; display: grid; place-items: center; }
-#chain .ch img { display: block; object-fit: contain; filter: brightness(0) opacity(.35); transition: filter .4s, scale .3s; }
+#chain .ch img { display: block; width: var(--sz); height: var(--sz); object-fit: contain; filter: brightness(0) opacity(.35); transition: filter .4s, scale .3s; }
 #chain .ch.seen img { filter: none; }
 #chain .ch.pop img { scale: 1.35; }
 #chain .ch + .ch::before { content: "›"; color: #8a5a36; font-size: 11px; margin: 0 -1px; position: absolute; left: -5px; top: 50%; translate: 0 -55%; }
@@ -509,4 +509,36 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #toast {
   position: absolute; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 30; white-space: nowrap;
   padding: 10px 18px; border-radius: 4px; background: rgba(10, 5, 20, .9); font-size: 14px; box-shadow: inset 0 0 0 1px var(--kin);
+}
+
+/* ---------- 小さい画面 (高さ820px以下): プレイ中のUIを小さくして 積む場所を広く ---------- */
+@media (max-height: 820px) {
+  .ctl-ring { width: 44px; height: 44px; }
+  .ctl-ring svg { width: 24px; height: 24px; }
+  .ctl-rot { gap: 3px; }
+  .ctl-rot small { font-size: 9px; padding: 1px 6px; }
+  .btn.ctl-drop { width: 136px; height: 46px; padding: 0 10px 0 36px; font-size: 20px; }
+  .btn.ctl-drop em { left: 12px; width: 24px; height: 24px; font-size: 14px; }
+
+  .hud-top { padding-top: max(8px, env(safe-area-inset-top)); }
+  .hud-top .round-btn { margin-top: 10px; }
+  #turnBanner { padding-top: 8px; }
+  #turnBanner::before, #turnBanner::after { top: -16px; height: 26px; }
+  .plaque { padding: 4px 16px 5px; }
+  #turnLabel { font-size: 18px; }
+  #pieceName { font-size: 10px; }
+  #timer { height: 12px; margin-top: 4px; }
+  #timer .tm-num { font-size: 9px; }
+  #timer .tm-num::after { font-size: 8px; }
+  #nextBox { width: 44px; height: 60px; font-size: 12px; }
+  #nextImg { width: 34px; height: 34px; margin-top: 3px; }
+  #hud .round-btn.small { width: 34px; height: 34px; font-size: 16px; }
+
+  .hud-bottom { gap: 5px; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+  #chain { padding: 3px 6px; }
+  #chain .ch img { width: calc(var(--sz) * .8); height: calc(var(--sz) * .8); }
+  .score-card { min-width: 96px; padding: 3px 10px 4px; }
+  .score-card .sc-val { font-size: 20px; }
+  #movesBox { padding: 2px 10px 3px; font-size: 11px; }
+  #movesBox b { font-size: 18px; }
 }

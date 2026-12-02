@@ -1,7 +1,7 @@
 // 画面遷移・入力・ループ
 import { loadAll, BG_IDS } from './assets.js';
 import { prepareDefs, makeChain, chainDef, TIERS, SPAWN_TIERS } from './world.js';
-import { Match, VW, TURN_LIMIT } from './game.js';
+import { Match, VW, TURN_LIMIT, view } from './game.js';
 import { Net, normalizeWord } from './net.js';
 import { sfx, unlockAudio, isMuted, setMuted, bgm } from './sound.js';
 import { getRP, rankOf, matchPlan, unlockTitles, getTitle, getTitles, setTitle, titleName, TITLES, beginRanked, finishRanked, makeBot, emblemSVG } from './rank.js';
@@ -160,7 +160,7 @@ function buildChainStrip(chain) {
     const im = document.createElement('img');
     im.src = d.img;
     const sz = Math.round(17 + t * 1.9);
-    im.style.width = im.style.height = sz + 'px';
+    im.style.setProperty('--sz', sz + 'px');
     el.appendChild(im);
     box.appendChild(el);
   }
@@ -722,9 +722,21 @@ function frame(now) {
     while (acc >= 1 / 60 && n < 5) { match.tick(); acc -= 1 / 60; n++; }
     if (n === 5) acc = 0;
   }
+  fitGround();
   ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
   match.render(ctx, VH);
   drawTimer();
+}
+
+// 小さい画面 (高さ820px以下) では、下のボタン類のすぐ上 (画面の4%ぶん上) に地面が来るようにする
+const SMALL_H = 820;
+function fitGround() {
+  if ($('#hud').hidden) return;
+  const r = canvas.getBoundingClientRect();
+  if (window.innerHeight > SMALL_H || !r.height) { view.ground = 0.62; return; }
+  const top = $('.hud-bottom').getBoundingClientRect().top;
+  const g = (top - r.top) / r.height - 0.04;
+  view.ground = Math.min(0.74, Math.max(0.62, g));
 }
 
 // 制限時間の表示 (看板の下の ゲージ + 秒数)

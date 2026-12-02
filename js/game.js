@@ -13,6 +13,8 @@ import { sfx } from './sound.js';
 const { Events } = globalThis.Matter;
 
 export const VW = 720;                 // 論理座標の画面幅
+// 地面 (土台の上面) を 画面の上から何割の高さに置くか。小さい画面では main.js が下のボタンに合わせて変える
+export const view = { ground: 0.62 };
 export const MOVES_EACH = 15;          // 対戦: ひとり何手か
 export const TURN_LIMIT = 20;          // 落とすまでの制限時間 (秒)。過ぎたら その場で落ちる
 const REMOTE_GRACE = 1;                // オンラインの相手の番は 通信の遅れぶん少し待つ
@@ -449,7 +451,7 @@ export class Match {
   // ---------- 描画 ----------
 
   render(ctx, VH) {
-    const target = Math.min(-VH * 0.62, this.spawnY - 300);
+    const target = Math.min(-VH * view.ground, this.spawnY - 300);
     this.camY = this.camY == null ? target : this.camY + (target - this.camY) * 0.06;
 
     drawBackground(ctx, this.bg, VH, this.camY);
@@ -557,7 +559,7 @@ export function drawBackground(ctx, bgId, VH, camY) {
   const sky = img.sky;
   const bgH = VH * 0.82;
   const bgW = bgH * img.width / img.height;
-  const par = Math.max(0, (-VH * 0.62 - camY) * 0.25);
+  const par = Math.max(0, (-VH * view.ground - camY) * 0.25);
   const y0 = VH * 0.98 - bgH + par;
   const g = ctx.createLinearGradient(0, 0, 0, Math.max(1, y0));
   g.addColorStop(0, sky.high);
