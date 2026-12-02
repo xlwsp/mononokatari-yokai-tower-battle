@@ -74,7 +74,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #loadBar { height: 100%; width: 0; background: linear-gradient(90deg, var(--shu), var(--kin-hi)); transition: width .15s; }
 
 /* ---------- タイトル ---------- */
-#scr-title { justify-content: flex-start; padding-top: 15dvh; }
+#scr-title { justify-content: flex-start; padding-top: max(5dvh, env(safe-area-inset-top)); }
+/* タイトルの絵は縦長（妖怪が縦に積みあがる）。下の「画面をタップ」にかからない高さまで */
+#scr-title .title-img { width: auto; max-width: 100%; max-height: 74dvh; }
 #scr-title .art-bg { background-image: url(../assets/ui/title.webp); filter: blur(10px) brightness(.4); }
 .title-img {
   width: 100%; border-radius: 4px;
