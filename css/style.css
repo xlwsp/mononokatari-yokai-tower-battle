@@ -87,6 +87,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   text-shadow: 0 0 2px #000, 0 0 16px rgba(232, 88, 58, .75), 0 0 36px rgba(140, 80, 255, .45);
 }
 .game-title { margin: 30px 0 0; font-size: clamp(28px, 9.2vw, 46px); white-space: nowrap; letter-spacing: .04em; }
+/* タイトルの絵に題字が入っているので、文字は画面に出さない（読み上げ用に残す） */
+#scr-title .game-title { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
 .game-title small, .screen-title small {
   display: block; font-size: .42em; letter-spacing: .5em; color: var(--kin-hi); margin-bottom: 6px; text-indent: .5em;
 }

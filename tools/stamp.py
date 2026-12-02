@@ -14,7 +14,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def h(path):
     with open(os.path.join(ROOT, path), 'rb') as f:
-        return hashlib.sha1(f.read()).hexdigest()[:10]
+        # 改行の書き方（Windows / Mac）がちがっても、同じ中身なら同じ番号にする
+        return hashlib.sha1(f.read().replace(b'\r\n', b'\n')).hexdigest()[:10]
 
 
 js = sorted(f for f in os.listdir(os.path.join(ROOT, 'js')) if f.endswith('.js'))
