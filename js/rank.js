@@ -268,9 +268,12 @@ export function emblemSVG(tier, div = 0, size = 64) {
   const isNum = tier < 6 && div > 0;
   const mark = tier >= 6 ? '仙' : isNum ? ROMAN[div] : MARK[tier];
   if (isNum) {
-    const fs = [0, 42, 38, 31, 33, 40][div] * (tier === 4 ? 0.85 : 1);
-    const ty = (tier === 4 ? 47 : tier === 6 ? 50 : 54) + fs * 0.36;
-    const t = (y, fill, stroke, sw) => `<text x="50" y="${y.toFixed(1)}" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="${fs.toFixed(1)}" letter-spacing="-1" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" paint-order="stroke">${mark}</text>`;
+    const k = tier === 4 ? 0.85 : 1;
+    const fs = [0, 42, 38, 31, 33, 40][div] * k;
+    // 数字の幅と高さの真ん中を決めておく（スマホによって字の形がちがっても、バッジからはみ出したり ずれたりしないように）
+    const tw = [0, 13, 25, 34, 34, 27][div] * k;
+    const ty = tier === 4 ? 47 : 55;
+    const t = (y, fill, stroke, sw) => `<text x="50" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" textLength="${tw.toFixed(1)}" lengthAdjust="spacingAndGlyphs" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="${fs.toFixed(1)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" paint-order="stroke">${mark}</text>`;
     s += t(ty + 2, '#000', '#000', 6).replace('<text', '<text opacity=".35"');   // 影
     s += t(ty, num, lo, 6);
   } else {

@@ -486,6 +486,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .promo-get:empty { display: none; }
 .promo.play .promo-get { animation: pText .6s 1.6s both; }
 #roomCode .rk { margin: 6px 0 4px; }
+/* ランクマッチ待ち：バッジを大きく。部屋番号用の字間・字下げを消して、ずれないように */
+#roomCode.rank { letter-spacing: 0; text-indent: 0; font-size: 0; line-height: 0; margin: 0 0 4px; display: flex; justify-content: center; }
+#roomCode.rank .rk { margin: 0; }
+#roomCode.rank .rk svg { width: min(62vw, 34dvh, 300px); height: auto; aspect-ratio: 1; animation: rankPulse 2.4s ease-in-out infinite; }
+#roomCode.rank ~ .lantern-spin { margin-top: 0; }
+@keyframes rankPulse { 50% { transform: scale(1.04); filter: drop-shadow(0 0 18px var(--rc)) brightness(1.08); } }
 
 /* ---------- オーバーレイ ---------- */
 .overlay {

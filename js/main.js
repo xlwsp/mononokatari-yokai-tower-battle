@@ -544,7 +544,8 @@ async function doRankMatch() {
     setTimeout(() => screen === 'wait' && startMatch(session.first, randomBg()), 900);
   };
   waitScreen('ランクマッチ', '', () => { stop(); n.cancel(); }, 'menu');
-  $('#roomCode').innerHTML = rankIcon(rp, 64);
+  $('#roomCode').innerHTML = rankIcon(rp, 240);
+  $('#roomCode').classList.add('rank');   // 部屋番号用の字間をやめて、バッジを大きく真ん中に
   paint();
   tick = setInterval(paint, 1000);
   botTimer = setTimeout(startBot, wait * 1000);
@@ -619,6 +620,7 @@ function waitScreen(title, status, onCancel, back = 'online') {
   waitBack = back;
   $('#waitTitle').textContent = title;
   $('#roomCode').textContent = '';
+  $('#roomCode').classList.remove('rank');
   $('#waitStatus').textContent = status;
   cancelWait = onCancel;
   show('wait');
