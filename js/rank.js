@@ -202,10 +202,18 @@ let uid = 0;
 export function emblemSVG(tier, div = 0, size = 64) {
   const [hi, mid, lo] = PAL[tier];
   const id = 'em' + (++uid);
-  const g = `url(#${id}g)`, w = `url(#${id}w)`;
+  const g = `url(#${id}g)`, w = `url(#${id}w)`, rim = `url(#${id}r)`, num = `url(#${id}n)`;
+  // 金属っぽさ: 明るい帯と暗い帯を交互に入れた 斜めのグラデーション (磨いた金属の映り込み)
   let s = `<svg class="emblem t${tier}" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true"><defs>`
-    + `<linearGradient id="${id}g" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="${hi}"/><stop offset=".55" stop-color="${mid}"/><stop offset="1" stop-color="${lo}"/></linearGradient>`
-    + `<linearGradient id="${id}w" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${hi}"/><stop offset="1" stop-color="${mid}"/></linearGradient>`
+    + `<linearGradient id="${id}g" x1="0.1" y1="0" x2="0.75" y2="1">`
+    + `<stop offset="0" stop-color="${hi}"/><stop offset=".18" stop-color="${mid}"/><stop offset=".4" stop-color="${lo}"/>`
+    + `<stop offset=".5" stop-color="${mid}"/><stop offset=".56" stop-color="#fff"/><stop offset=".64" stop-color="${hi}"/>`
+    + `<stop offset=".82" stop-color="${mid}"/><stop offset="1" stop-color="${lo}"/></linearGradient>`
+    + `<linearGradient id="${id}w" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="${hi}"/><stop offset=".6" stop-color="${mid}"/><stop offset="1" stop-color="${lo}"/></linearGradient>`
+    // ふち (面取り): 左上が暗く 右下が明るい = 内側に段がついて見える
+    + `<linearGradient id="${id}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${lo}"/><stop offset=".5" stop-color="${mid}"/><stop offset="1" stop-color="#fff"/></linearGradient>`
+    + `<linearGradient id="${id}n" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#fff"/><stop offset=".55" stop-color="${hi}"/><stop offset="1" stop-color="#fff"/></linearGradient>`
+    + `<radialGradient id="${id}s" cx=".3" cy=".22" r=".45"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>`
     + `</defs>`;
   // 光の筋 (ダイヤ以上)
   if (tier >= 4) {
@@ -228,6 +236,7 @@ export function emblemSVG(tier, div = 0, size = 64) {
   if (tier >= 2) {
     s += `<path d="M34 22 L38 6 L44 16 L50 2 L56 16 L62 6 L66 22 Z" fill="${g}" stroke="${lo}" stroke-width="2" stroke-linejoin="round"/>`;
     if (tier >= 4) s += `<circle cx="50" cy="8" r="3" fill="#fff"/>`;
+    s += `<path d="M38 18 L44 16 L50 6 L56 16 L62 18" fill="none" stroke="#fff" stroke-width="1" opacity=".6"/>`;
   }
   // 本体
   const body = [
@@ -239,15 +248,21 @@ export function emblemSVG(tier, div = 0, size = 64) {
     'M50 10 C60 24 78 30 76 54 C75 74 62 88 50 92 C38 88 25 74 24 54 C22 30 40 24 50 10 Z', // 鬼火の紋
     'M50 16 C66 16 80 30 80 48 C80 66 66 82 50 82 C34 82 20 66 20 48 C20 30 34 16 50 16 Z', // 宝珠
   ][tier];
-  s += `<path d="${body}" fill="${g}" stroke="${lo}" stroke-width="3" stroke-linejoin="round"/>`;
+  s += `<clipPath id="${id}c"><path d="${body}"/></clipPath>`;
+  s += `<path d="${body}" fill="${g}" stroke="${lo}" stroke-width="3.5" stroke-linejoin="round"/>`;
+  s += `<path d="${body}" fill="none" stroke="#fff" stroke-width="1" opacity=".55" transform="translate(50 52) scale(.95) translate(-50 -52)"/>`;   // 外ふちの照り
   // 内側の縁と面
-  if (tier === 4) s += `<path d="M50 12 L50 92 M20 46 L80 46 M35 29 L50 46 L65 29" stroke="${hi}" stroke-width="1.5" fill="none" opacity=".7"/>`;
-  else s += `<path d="${body}" fill="none" stroke="${hi}" stroke-width="1.5" opacity=".6" transform="translate(50 52) scale(.82) translate(-50 -52)"/>`;
+  if (tier === 4) s += `<path d="M50 12 L50 92 M20 46 L80 46 M35 29 L50 46 L65 29" stroke="#fff" stroke-width="1.5" fill="none" opacity=".75"/>`;
+  else s += `<path d="${body}" fill="none" stroke="${rim}" stroke-width="3" transform="translate(50 52) scale(.8) translate(-50 -52)"/>`;
+  // 左上の つや
+  s += `<g clip-path="url(#${id}c)"><ellipse cx="38" cy="30" rx="30" ry="20" fill="url(#${id}s)" transform="rotate(-25 38 30)"/></g>`;
   if (tier === 5) s += `<path d="M30 30 L22 14 L38 24 Z M70 30 L78 14 L62 24 Z" fill="${g}" stroke="${lo}" stroke-width="2"/>`;   // 角
   if (tier === 6) {
     s += `<ellipse cx="50" cy="12" rx="22" ry="5" fill="none" stroke="${mid}" stroke-width="3"/>`;   // 光輪
     s += `<path d="M14 84 C10 76 20 70 26 74 C28 66 40 66 42 74 C46 68 58 68 60 76 C64 70 76 70 76 78 C84 76 90 84 84 90 L18 92 C12 92 10 88 14 84 Z" fill="#fff" stroke="${mid}" stroke-width="2"/>`; // 雲
   }
+  // きらっ (ゴールド以上)
+  if (tier >= 2) s += `<path d="M70 26 L72 31 L77 33 L72 35 L70 40 L68 35 L63 33 L68 31 Z" fill="#fff" opacity=".9"/>`;
   // 真ん中に 段のローマ数字 (I〜V)。仙人は「仙」。段なし (div=0) のときは ランクの漢字
   const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
   const isNum = tier < 6 && div > 0;
@@ -255,7 +270,9 @@ export function emblemSVG(tier, div = 0, size = 64) {
   if (isNum) {
     const fs = [0, 42, 38, 31, 33, 40][div] * (tier === 4 ? 0.85 : 1);
     const ty = (tier === 4 ? 47 : tier === 6 ? 50 : 54) + fs * 0.36;
-    s += `<text x="50" y="${ty.toFixed(1)}" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="${fs.toFixed(1)}" letter-spacing="-1" fill="#fffaf0" stroke="${lo}" stroke-width="6" stroke-linejoin="round" paint-order="stroke">${mark}</text>`;
+    const t = (y, fill, stroke, sw) => `<text x="50" y="${y.toFixed(1)}" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="${fs.toFixed(1)}" letter-spacing="-1" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" paint-order="stroke">${mark}</text>`;
+    s += t(ty + 2, '#000', '#000', 6).replace('<text', '<text opacity=".35"');   // 影
+    s += t(ty, num, lo, 6);
   } else {
     const ty = tier === 4 ? 58 : tier === 6 ? 58 : 62;
     s += `<text x="50" y="${ty}" text-anchor="middle" font-family="Yuji Syuku, serif" font-size="${tier === 4 ? 24 : 28}" fill="${lo}" stroke="${hi}" stroke-width=".8" paint-order="stroke">${mark}</text>`;

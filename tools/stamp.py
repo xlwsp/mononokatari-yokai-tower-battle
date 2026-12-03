@@ -20,7 +20,22 @@ def h(path):
 
 js = sorted(f for f in os.listdir(os.path.join(ROOT, 'js')) if f.endswith('.js'))
 imports = ',\n'.join(f'    "./js/{f}": "./js/{f}?v={h("js/" + f)}"' for f in js)
+# 公開ごとの番号。スマホが古い index.html をキャッシュしていても、version.json と比べて新しい版に読み直す
+_html = re.sub(r'<!-- stamp:start -->.*?<!-- stamp:end -->', '', open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read(), flags=re.S)
+_html = re.sub(r'js/main\.js\?v=[0-9a-f]+', '', _html)
+build = hashlib.sha1((h("css/style.css") + imports + _html).encode()).hexdigest()[:10]
+with open(os.path.join(ROOT, 'version.json'), 'w') as f:
+    f.write('{"b": "%s"}\n' % build)
+
 block = f'''<!-- stamp:start -->
+  <script>
+  window.BUILD = '{build}';
+  fetch('version.json?t=' + Date.now(), {{ cache: 'no-store' }}).then(r => r.json()).then(v => {{
+    if (v.b && v.b !== window.BUILD && !location.search.includes('b=' + v.b)) {{
+      const u = new URL(location.href); u.searchParams.set('b', v.b); location.replace(u);
+    }}
+  }}).catch(() => {{}});
+  </script>
   <link rel="stylesheet" href="css/style.css?v={h("css/style.css")}">
   <script type="importmap">
   {{ "imports": {{
