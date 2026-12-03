@@ -3,7 +3,7 @@ import { loadAll, BG_IDS } from './assets.js';
 import { prepareDefs, makeChain, chainDef, TIERS, SPAWN_TIERS } from './world.js';
 import { Match, VW, TURN_LIMIT, view } from './game.js';
 import { Net, normalizeWord } from './net.js';
-import { sfx, unlockAudio, isMuted, setMuted, bgm } from './sound.js';
+import { sfx, unlockAudio, getVolume, setVolume, bgm } from './sound.js';
 import { getRP, rankOf, matchPlan, unlockTitles, getTitle, getTitles, setTitle, titleName, TITLES, beginRanked, finishRanked, makeBot, emblemSVG } from './rank.js';
 
 const $ = (s) => document.querySelector(s);
@@ -500,7 +500,7 @@ async function doRandomMatch() {
 }
 
 // ランクマッチ: まずは人どうしのマッチングを待つ。BOT_WAIT 秒たっても だれも来なければ bot と対戦
-const BOT_WAIT = 20;
+const BOT_WAIT = 10;
 async function doRankMatch() {
   match?.destroy();
   match = null;
@@ -511,7 +511,7 @@ async function doRankMatch() {
   const r = rankOf(rp);
   let botTimer = null, tick = null, status = 'あいてを さがしています…';
   const t0 = performance.now();
-  const wait = BOT_WAIT + Math.random() * 5;
+  const wait = BOT_WAIT;
   const paint = () => {
     const sec = Math.floor((performance.now() - t0) / 1000);
     $('#waitStatus').textContent = `${status}（${sec}秒）`;
@@ -700,9 +700,33 @@ onBtn('#btnAgain', () => {
   if (session.mode === 'host' && session.again.them) hostStartsGame();
 });
 
+// 音量: BGM と 効果音 を別々に
 const muteBtn = $('#btnMute');
-muteBtn.classList.toggle('off', isMuted());
-onBtn('#btnMute', () => { setMuted(!isMuted()); muteBtn.classList.toggle('off', isMuted()); sfx.click(); });
+const paintMute = () => muteBtn.classList.toggle('off', getVolume('bgm') <= 0 && getVolume('sfx') <= 0);
+paintMute();
+function openVolume() {
+  for (const [id, kind] of [['#volBgm', 'bgm'], ['#volSfx', 'sfx']]) {
+    const el = $(id), v = Math.round(getVolume(kind) * 100);
+    el.value = v;
+    el.style.setProperty('--p', v + '%');
+    $(id + 'Num').textContent = v;
+  }
+  $('#volume').hidden = false;
+}
+for (const [id, kind] of [['#volBgm', 'bgm'], ['#volSfx', 'sfx']]) {
+  const el = $(id);
+  el.addEventListener('input', () => {
+    unlockAudio();
+    setVolume(kind, el.value / 100);
+    el.style.setProperty('--p', el.value + '%');
+    $(id + 'Num').textContent = el.value;
+    paintMute();
+  });
+  if (kind === 'sfx') el.addEventListener('change', () => sfx.click());   // 指をはなしたら 試しに鳴らす
+}
+onBtn('#btnMute', () => { sfx.click(); openVolume(); });
+onBtn('#btnPauseVol', () => { sfx.click(); openVolume(); });
+onBtn('#btnVolOk', () => { sfx.click(); $('#volume').hidden = true; });
 
 $('#promo').addEventListener('click', () => { $('#promo').hidden = true; });
 $('#scr-title').addEventListener('click', () => { unlockAudio(); sfx.click(); if (myName()) show('menu'); else openProfile(true); });
