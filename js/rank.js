@@ -1,5 +1,5 @@
 // ランク (レート) — この端末の localStorage に保存
-//   ブロンズ1〜5 → シルバー → ゴールド → プラチナ → ダイヤ → マスター (各1〜5) → 仙人
+//   ブロンズ1〜2 → シルバー → ゴールド → プラチナ → ダイヤ → マスター (各1〜2) → 仙人
 //   勝ち +20p / 負けはランクごとに ブロンズ0・シルバー-5・ゴールド-10・プラチナ-15・ダイヤ-20・マスター-25・仙人-30
 //   100p で次の段へ昇格 (0p を割ると降格。ブロンズ1 の 0p が底)
 export const TIER_NAMES = ['ブロンズ', 'シルバー', 'ゴールド', 'プラチナ', 'ダイヤ', 'マスター'];
@@ -8,11 +8,22 @@ export const DELTA = 20;                                // 勝ち
 export const LOSS = [0, 5, 10, 15, 20, 25, 30];         // 負け (ランク帯ごと)
 export const lossFor = (rp) => LOSS[rankOf(rp).tier];
 const PER = 100;
-const DIVS = 5;
-const SENNIN_AT = TIER_NAMES.length * DIVS * PER;   // 3000
+export const DIVS = 2;
+const SENNIN_AT = TIER_NAMES.length * DIVS * PER;   // 1200
 
 const KEY = 'rankPoints';
 const PENDING = 'rankPending';
+
+// 前は 各ランク1〜5 (1ランク帯=500p, 仙人=3000p) だった。ランク帯と その中の進み具合を保ったまま 今の点数に直す
+(function migrate() {
+  if (localStorage.getItem('rankVer') === '2') return;
+  const conv = (old) => old >= 3000 ? SENNIN_AT + (old - 3000) : Math.floor(old / 500) * DIVS * PER + Math.floor((old % 500) / 500 * DIVS * PER);
+  for (const k of [KEY, PENDING]) {
+    const v = localStorage.getItem(k);
+    if (v != null) localStorage.setItem(k, String(conv(Math.max(0, +v || 0))));
+  }
+  localStorage.setItem('rankVer', '2');
+})();
 
 export function getRP() { return Math.max(0, +(localStorage.getItem(KEY) || 0)); }
 function setRP(v) { localStorage.setItem(KEY, String(Math.max(0, Math.round(v)))); }
@@ -83,6 +94,22 @@ export function unlockTitles(rp) {
   return added;
 }
 
+/**
+ * この試合が 昇格戦 / 降格戦 かどうか (試合前の点数 rp で判定)
+ *   勝てば段が上がる → { kind: 'up', to } / 負ければ段が下がる → { kind: 'down', to } / どちらでもない → null
+ */
+export function stakesOf(rp) {
+  const now = rankOf(rp);
+  const up = rankOf(rp + DELTA);
+  if (up.label !== now.label) return { kind: 'up', to: up };
+  const loss = lossFor(rp);
+  if (loss > 0) {
+    const down = rankOf(Math.max(0, rp - loss));
+    if (down.label !== now.label) return { kind: 'down', to: down };
+  }
+  return null;
+}
+
 /** 結果の文 (昇格・降格つき) */
 export function describeChange(res) {
   if (!res) return '';
@@ -95,17 +122,17 @@ export function describeChange(res) {
 
 /**
  * ランクマッチの待合所の順番
- *   同じランク帯 (ゴールド1〜5 など) なら だれとでも。
- *   各帯の 5 の人は、まず 1つ上の帯の 1〜3 の人を優先して探し、見つからなければ 自分の帯にも広げる。
- *   待合所: b{帯} = その帯の全員 / p{帯} = その帯の 1〜3 と、1つ下の帯の 5 が会う場所
+ *   同じランク帯 (ゴールド1〜2 など) なら だれとでも。
+ *   各帯の 2 の人は、まず 1つ上の帯の 1 の人を優先して探し、見つからなければ 自分の帯にも広げる。
+ *   待合所: b{帯} = その帯の全員 / p{帯} = その帯の 1 と、1つ下の帯の 2 が会う場所
  */
 export const WIDEN_MS = 8000;
 export function matchPlan(rp) {
   const r = rankOf(rp);
   const T = r.tier;
-  if (r.div === 5 && T < 6) return [{ lobby: 'p' + (T + 1), after: 0 }, { lobby: 'b' + T, after: WIDEN_MS }];
+  if (r.div === DIVS && T < 6) return [{ lobby: 'p' + (T + 1), after: 0 }, { lobby: 'b' + T, after: WIDEN_MS }];
   const plan = [{ lobby: 'b' + T, after: 0 }];
-  if (T >= 1 && r.div <= 3) plan.push({ lobby: 'p' + T, after: 0 });
+  if (T >= 1 && r.div === 1) plan.push({ lobby: 'p' + T, after: 0 });
   return plan;
 }
 
@@ -141,7 +168,8 @@ export function botLevel(rp) {
     [2000, { candidates: 22, steps: 220, noiseX: 1,  pickTop: 0,    blunder: 0,    budget: 2400 }],  // プラチナ5 → ダイヤ1
     [3000, { candidates: 30, steps: 250, noiseX: 0,  pickTop: 0,    blunder: 0,    budget: 3000, careful: 1 }], // 仙人
   ];
-  const x = Math.max(0, Math.min(3000, rp));
+  // 目安の表は 前の点数 (1ランク帯=500p, 仙人=3000p) で書いてあるので 換算する
+  const x = rp >= SENNIN_AT ? 3000 : Math.max(0, rp) * (500 / (DIVS * PER));
   let i = 0;
   while (i < P.length - 2 && x > P[i + 1][0]) i++;
   const [ra, A] = P[i], [rb, B] = P[i + 1];

@@ -4,7 +4,7 @@ import { prepareDefs, makeChain, chainDef, TIERS, SPAWN_TIERS } from './world.js
 import { Match, VW, TURN_LIMIT, view } from './game.js';
 import { Net, normalizeWord } from './net.js';
 import { sfx, unlockAudio, getVolume, setVolume, bgm } from './sound.js';
-import { getRP, rankOf, matchPlan, unlockTitles, getTitle, getTitles, setTitle, titleName, TITLES, beginRanked, finishRanked, makeBot, emblemSVG } from './rank.js';
+import { getRP, rankOf, matchPlan, unlockTitles, getTitle, getTitles, setTitle, titleName, TITLES, beginRanked, finishRanked, makeBot, emblemSVG, stakesOf } from './rank.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#game');
@@ -370,7 +370,20 @@ function startMatch(first, bg, chain = makeChain()) {
   $('#turnLabel').textContent = '…';
   setSeal('');
   $('#pieceName').textContent = '';
+  showStakes();
   match.start();
+}
+
+// 昇格戦・降格戦なら 看板の下に出す
+function showStakes() {
+  const el = $('#stakes');
+  const st = session?.ranked ? stakesOf(session.myRp ?? getRP()) : null;
+  el.hidden = !st;
+  if (!st) return;
+  const big = st.to.tier !== rankOf(session.myRp ?? getRP()).tier;   // ランク帯がかわる
+  el.className = (st.kind === 'up' ? 'up' : 'down') + (big ? ' big' : '');
+  el.querySelector('.st-kind').textContent = st.kind === 'up' ? '昇格戦' : '降格戦';
+  el.querySelector('.st-to').innerHTML = (st.kind === 'up' ? '勝てば ' : '負けると ') + `<span class="rk" style="--rc:${st.to.color}">${emblemSVG(st.to.tier, st.to.div, 18)}</span>` + escapeHTML(st.to.name + (st.to.div ? ' ' + ['', 'I', 'II'][st.to.div] : ''));
 }
 
 function randomBg() { return BG_IDS[Math.floor(Math.random() * BG_IDS.length)]; }
