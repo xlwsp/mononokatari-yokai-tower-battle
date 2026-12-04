@@ -52,7 +52,7 @@ function tone(freq, dur, { type = 'sine', vol = 0.15, slide = 0, delay = 0 } = {
 }
 
 export const sfx = {
-  click: () => tone(700, 0.06, { type: 'triangle', vol: 0.1 }),
+  click: () => tone(700, 0.06, { type: 'triangle', vol: 0.28 }), // ボタンの音（聞こえやすく大きめ）
   rotate: () => tone(900, 0.05, { type: 'triangle', vol: 0.08, slide: 200 }),
   drop: () => tone(520, 0.12, { type: 'triangle', vol: 0.12, slide: -260 }),
   land: () => tone(140, 0.14, { vol: 0.25, slide: -50 }),
