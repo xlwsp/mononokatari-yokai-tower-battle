@@ -59,6 +59,8 @@ export class Match {
     this.cpuState = null;
     this.combo = 0;
     this.fx = [];
+    this.parts = [];                   // 花びら・火の粉・土ぼこり (見た目だけ)
+    this.shakeAmp = 0;                 // 画面のゆれ
 
     if (this.authority) {
       this.engine = createEngine();
@@ -68,6 +70,7 @@ export class Match {
           if (pr.bodyA.parent === this.lastDropped || pr.bodyB.parent === this.lastDropped) {
             this.landed = true;
             sfx.land();
+            this.landFx(this.lastDropped);
             break;
           }
         }
@@ -249,13 +252,56 @@ export class Match {
     this.fx.push({ kind: 'text', x, y: y - 20, t: 0, text: `+${pts}`, col: this.players[by]?.color || '#f4dc95', size: 34 + Math.min(tier, 10) * 2 });
     if (this.combo >= 2) this.fx.push({ kind: 'text', x, y: y - 70, t: 0, text: `連鎖×${this.combo}`, col: '#f4dc95', size: 30 });
     if (def) this.ui.onEvolve?.(this, def);
+    this.burst(x, y, tier, def ? def.radius : 120);
+    this.shake(Math.min(3 + tier * 1.3 + this.combo * 1.5, 18));
     sfx.merge(tier, this.combo);
   }
 
   fallFx(p) {
     const x = clamp(p.x, -VW / 2 + 90, VW / 2 - 90);
     this.fx.push({ kind: 'text', x, y: -40, t: 0, text: '落ちた！', col: '#ff8a7a', size: 44, life: 1.6 });
+    this.shake(16);
     sfx.fall();
+  }
+
+  shake(a) { this.shakeAmp = Math.max(this.shakeAmp, a); }
+
+  // 合体: 花びら・火の粉・鬼火が はじけて ふわっと落ちる。段が上がるほど多く・大きく
+  burst(x, y, tier, r) {
+    const n = 12 + Math.min(tier, 11) * 3;
+    const cols = tier >= 8 ? ['#ffe9a8', '#f4dc95', '#fff6d8', '#ffb86b'] : ['#ffd1e0', '#ffffff', '#bfe6ff', '#f4dc95'];
+    for (let i = 0; i < n; i++) {
+      const an = Math.random() * Math.PI * 2;
+      const sp = 220 + Math.random() * (260 + tier * 30);
+      const kind = Math.random() < 0.45 ? 'petal' : 'ember';
+      this.parts.push({
+        kind, x: x + Math.cos(an) * r * 0.4, y: y + Math.sin(an) * r * 0.4,
+        vx: Math.cos(an) * sp, vy: Math.sin(an) * sp - 160,
+        rot: Math.random() * 6, vr: (Math.random() - 0.5) * 10,
+        size: (kind === 'petal' ? 9 : 5) + Math.random() * (4 + tier * 0.6),
+        col: cols[(Math.random() * cols.length) | 0], t: 0, life: 0.8 + Math.random() * 0.7,
+        g: kind === 'petal' ? 260 : 120, drag: kind === 'petal' ? 2.2 : 1.4,
+      });
+    }
+  }
+
+  // 着地: ちょっと つぶれて、土ぼこりが ふわっと出る
+  landFx(body) {
+    const p = this.pieces.find((q) => q.body === body);
+    if (p) p.landT = this.time;
+    this.dust(body.position.x, body.bounds.max.y);
+  }
+
+  dust(bx, by) {
+    for (let i = 0; i < 8; i++) {
+      const dir = i < 4 ? -1 : 1;
+      this.parts.push({
+        kind: 'dust', x: bx + dir * (10 + Math.random() * 30), y: by - 6,
+        vx: dir * (60 + Math.random() * 90), vy: -20 - Math.random() * 40, rot: 0, vr: 0,
+        size: 10 + Math.random() * 10, col: 'rgba(230,220,200,0.55)', t: 0, life: 0.45 + Math.random() * 0.2, g: -20, drag: 3,
+      });
+    }
+    this.shake(2.5);
   }
 
   // ---------- CPU ----------
@@ -365,6 +411,7 @@ export class Match {
         break;
       case 'add':
         this.pieces.push(gp(m));
+        this.guestLand = this.pieces[this.pieces.length - 1];
         this.hang = null;
         this.phase = 'fall';
         sfx.drop();
@@ -446,6 +493,25 @@ export class Match {
     }
     for (const f of this.fx) f.t += DT;
     this.fx = this.fx.filter((f) => f.t < (f.life || 1));
+    for (const q of this.parts) {
+      q.t += DT;
+      q.vx -= q.vx * q.drag * DT; q.vy -= q.vy * q.drag * DT;
+      q.vy += q.g * DT;
+      q.x += q.vx * DT; q.y += q.vy * DT; q.rot += q.vr * DT;
+    }
+    this.parts = this.parts.filter((q) => q.t < q.life);
+    this.shakeAmp *= 0.86;
+    if (this.shakeAmp < 0.2) this.shakeAmp = 0;
+    // オンラインで受け取る側でも、落とした妖怪が止まりかけたら 着地の演出をする
+    const gl = this.guestLand;
+    if (gl && !this.authority) {
+      gl.addT ??= this.time;
+      const stopped = Math.abs(gl.ty - gl.y) < 1.5 && this.time - gl.addT > 0.2;
+      if (stopped || this.time - gl.addT > 3) {
+        this.guestLand = null;
+        if (stopped) { gl.landT = this.time; sfx.land(); this.dust(gl.x, gl.y + (gl.def?.radius || 40)); }
+      }
+    }
   }
 
   // ---------- 描画 ----------
@@ -454,6 +520,8 @@ export class Match {
     const target = Math.min(-VH * view.ground, this.spawnY - 300);
     this.camY = this.camY == null ? target : this.camY + (target - this.camY) * 0.06;
 
+    ctx.save();
+    if (this.shakeAmp) ctx.translate((Math.random() * 2 - 1) * this.shakeAmp, (Math.random() * 2 - 1) * this.shakeAmp);
     drawBackground(ctx, this.bg, VH, this.camY);
     ctx.save();
     ctx.translate(VW / 2, -this.camY);
@@ -461,8 +529,11 @@ export class Match {
     for (const p of this.pieces) {
       // 生まれたての進化はぽよんと大きくなる
       const age = p.born != null ? this.time - p.born : 9;
-      const s = age < 0.3 ? 0.6 + 0.4 * easeOutBack(age / 0.3) : 1;
-      drawPiece(ctx, p.def, p.x, p.y, p.a, null, s);
+      let s = age < 0.3 ? 0.6 + 0.4 * easeOutBack(age / 0.3) : 1, sy = s;
+      // 着地したら ぽよっと つぶれて戻る
+      const la = p.landT != null ? this.time - p.landT : 9;
+      if (la < 0.28) { const k = Math.sin(la / 0.28 * Math.PI) * (1 - la / 0.28); s *= 1 + 0.1 * k; sy *= 1 - 0.12 * k; }
+      drawPiece(ctx, p.def, p.x, p.y, p.a, null, s, sy);
     }
     const h = this.hang;
     if (h) {
@@ -475,10 +546,14 @@ export class Match {
       ctx.lineTo(h.x, 0);
       ctx.stroke();
       ctx.restore();
-      drawPiece(ctx, h.def, h.x, h.y, h.angle, this.players[this.cur].color);
+      // つり下がっている妖怪は ふわふわ浮いている
+      const bob = Math.sin(this.time * 3.2) * 5;
+      drawPiece(ctx, h.def, h.x, h.y + bob, h.angle + Math.sin(this.time * 2.1) * 0.03, this.players[this.cur].color);
     }
     if (DEBUG && this.authority) drawDebug(ctx, this.pieces);
+    for (const q of this.parts) drawPart(ctx, q);
     for (const f of this.fx) drawFx(ctx, f);
+    ctx.restore();
     ctx.restore();
   }
 }
@@ -487,13 +562,14 @@ export class Match {
 
 const easeOutBack = (t) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
 
-export function drawPiece(ctx, def, x, y, a, glow, s = 1) {
+export function drawPiece(ctx, def, x, y, a, glow, s = 1, sy = s) {
   const img = IMG[def.pid];
   if (!img) return;
   ctx.save();
   ctx.translate(x, y);
+  if (s !== sy) ctx.scale(s, sy);     // つぶれ (上下) は 画面に対して
   ctx.rotate(a);
-  if (s !== 1) ctx.scale(s, s);
+  if (s === sy && s !== 1) ctx.scale(s, s);
   if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 24; }
   ctx.drawImage(img, def.tl.x, def.tl.y, def.dw, def.dh);
   ctx.restore();
@@ -534,6 +610,40 @@ function drawFx(ctx, f) {
     ctx.strokeText(f.text, 0, 0);
     ctx.fillStyle = f.col;
     ctx.fillText(f.text, 0, 0);
+  }
+  ctx.restore();
+}
+
+function drawPart(ctx, q) {
+  const k = q.t / q.life;
+  ctx.save();
+  ctx.globalAlpha = k < 0.7 ? 1 : Math.max(0, (1 - k) / 0.3);
+  ctx.translate(q.x, q.y);
+  if (q.kind === 'petal') {
+    // 花びら: くるくる回りながら 落ちる
+    ctx.rotate(q.rot);
+    ctx.scale(1, 0.55 + 0.45 * Math.abs(Math.sin(q.rot * 1.7)));
+    ctx.fillStyle = q.col;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, q.size, q.size * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (q.kind === 'ember') {
+    // 火の粉・鬼火: ぼんやり光る
+    const r = q.size * (1 - k * 0.6);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 2.2);
+    g.addColorStop(0, q.col);
+    g.addColorStop(0.35, q.col);
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // 土ぼこり: ふくらみながら 消える
+    ctx.fillStyle = q.col;
+    ctx.beginPath();
+    ctx.arc(0, 0, q.size * (0.6 + k * 1.2), 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 }

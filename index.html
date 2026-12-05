@@ -16,25 +16,25 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&family=Zen+Maru+Gothic:wght@500;700&display=swap">
   <!-- stamp:start -->
   <script>
-  window.BUILD = '917c7414dc';
+  window.BUILD = 'ccb2543afe';
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(v => {
     if (v.b && v.b !== window.BUILD && !location.search.includes('b=' + v.b)) {
       const u = new URL(location.href); u.searchParams.set('b', v.b); location.replace(u);
     }
   }).catch(() => {});
   </script>
-  <link rel="stylesheet" href="css/style.css?v=1a40c7fbc1">
+  <link rel="stylesheet" href="css/style.css?v=d18d3cc58a">
   <script type="importmap">
   { "imports": {
     "./js/assets.js": "./js/assets.js?v=f2db8f56d4",
     "./js/cpu.js": "./js/cpu.js?v=78f6ab1115",
-    "./js/game.js": "./js/game.js?v=77666c8092",
-    "./js/main.js": "./js/main.js?v=5dac5ba06c",
+    "./js/game.js": "./js/game.js?v=13e6ee9c0d",
+    "./js/main.js": "./js/main.js?v=a4e42225f4",
     "./js/net.js": "./js/net.js?v=fd82759a99",
     "./js/pieces-data.js": "./js/pieces-data.js?v=69df0ff16a",
-    "./js/rank.js": "./js/rank.js?v=89559ca157",
+    "./js/rank.js": "./js/rank.js?v=797b5590db",
     "./js/relay.js": "./js/relay.js?v=918385ff1b",
-    "./js/sound.js": "./js/sound.js?v=568f5ce34c",
+    "./js/sound.js": "./js/sound.js?v=b5d8ed3c06",
     "./js/world.js": "./js/world.js?v=b7fe003d39"
   } }
   </script>
@@ -278,6 +278,6 @@
 <script src="lib/matter.min.js"></script>
 <script src="lib/decomp.min.js"></script>
 <script src="lib/peerjs.min.js"></script>
-<script type="module" src="js/main.js?v=5dac5ba06c"></script>
+<script type="module" src="js/main.js?v=a4e42225f4"></script>
 </body>
 </html>
