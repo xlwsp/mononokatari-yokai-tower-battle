@@ -24,8 +24,31 @@ window.__net = () => net;
 
 // ---------- 画面 ----------
 
+// ホーム画面に追加したアプリは 閉じても裏で生きていて 読み直されないことがある。
+// 戻ってきたとき・メニューに戻ったときに 新しい版が出ていないか確かめて、対戦中でなければ読み直す
+let lastUpdateCheck = 0, newBuild = null;
+function reloadIfIdle() {
+  if (!newBuild) return;
+  if (!['title', 'menu', 'online', 'help', 'profile'].includes(screen) || !$('#confirm').hidden) return;   // 対戦中・マッチング中は あとで
+  const u = new URL(location.href);
+  u.searchParams.set('b', newBuild);
+  location.replace(u);
+}
+async function checkUpdate(force = false) {
+  if (newBuild) { reloadIfIdle(); return; }
+  if (!window.BUILD || (!force && Date.now() - lastUpdateCheck < 60000)) return;
+  lastUpdateCheck = Date.now();
+  try {
+    const v = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json();
+    if (v.b && v.b !== window.BUILD) { newBuild = v.b; reloadIfIdle(); }
+  } catch (e) { /* 通信できなければ そのまま */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(true); });
+window.addEventListener('pageshow', (e) => { if (e.persisted) checkUpdate(true); });
+
 function show(name) {
   screen = name;
+  if (name === 'menu' || name === 'title') checkUpdate();
   if (name === 'menu') updateRankBadges();
   bgm.play(name === 'game' ? 'battle' : 'title');
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === 'scr-' + name));
