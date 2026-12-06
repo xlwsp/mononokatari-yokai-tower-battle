@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&family=Zen+Maru+Gothic:wght@500;700&display=swap">
   <!-- stamp:start -->
   <script>
-  window.BUILD = '3478ac7fe1';
+  window.BUILD = '19c71b5e3f';
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(v => {
     if (v.b && v.b !== window.BUILD && !location.search.includes('b=' + v.b)) {
       const u = new URL(location.href); u.searchParams.set('b', v.b); location.replace(u);
@@ -29,7 +29,7 @@
     "./js/assets.js": "./js/assets.js?v=f2db8f56d4",
     "./js/cpu.js": "./js/cpu.js?v=78f6ab1115",
     "./js/game.js": "./js/game.js?v=77666c8092",
-    "./js/main.js": "./js/main.js?v=51ab4db0a4",
+    "./js/main.js": "./js/main.js?v=62c5fb8ec2",
     "./js/net.js": "./js/net.js?v=fd82759a99",
     "./js/pieces-data.js": "./js/pieces-data.js?v=69df0ff16a",
     "./js/rank.js": "./js/rank.js?v=274359cf0b",
@@ -112,10 +112,8 @@
     </button>
     <div class="btns">
       <button class="btn btn-rank" data-online="rank"><em>段</em>ランクマッチ</button>
-      <button class="btn" data-go="solo"><em>壱</em>ひとりで</button>
-      <button class="btn" data-go="local"><em>弐</em>ふたりで対戦</button>
-      <button class="btn" data-go="cpu"><em>参</em>CPUと対戦</button>
-      <button class="btn" data-go="online"><em>四</em>オンライン対戦</button>
+      <button class="btn" data-go="cpu"><em>壱</em>CPUと対戦</button>
+      <button class="btn" data-go="online"><em>弐</em>オンライン対戦</button>
       <button class="btn btn-sub" data-go="help">遊び方</button>
     </div>
     <button id="btnMute" class="round-btn small corner" aria-label="音量"><span>♪</span></button>
@@ -153,25 +151,10 @@
     <div class="onibi"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <h2 class="screen-title">オンライン対戦</h2>
     <div class="btns">
-      <button class="btn" data-go="pass"><em>合</em>合言葉で対戦</button>
       <button class="btn" data-online="random"><em>辻</em>ランダムマッチ</button>
       <button class="btn" data-online="create"><em>部</em>部屋をつくる</button>
       <button class="btn" data-go="join"><em>入</em>部屋にはいる</button>
       <button class="btn btn-sub" data-go="menu">もどる</button>
-    </div>
-  </section>
-
-  <!-- 合言葉入力 -->
-  <section id="scr-pass" class="screen menu-screen">
-    <div class="art-bg"></div>
-    <div class="onibi"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <h2 class="screen-title">合言葉で対戦</h2>
-    <p class="note">ともだちと おなじ合言葉を いれてね。<br>おなじ合言葉の人どうしで 1対1の対戦になるよ。</p>
-    <input id="passInput" class="ink-input" type="text" maxlength="24" placeholder="れい：ようかい123" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
-    <p id="passError" class="error"></p>
-    <div class="btns">
-      <button id="btnPass" class="btn"><em>結</em>合言葉でさがす</button>
-      <button class="btn btn-sub" data-go="online">もどる</button>
     </div>
   </section>
 
@@ -212,7 +195,7 @@
       <p>台から 1体でも 落としたら <b>その人の負け</b>！</p>
       <p>落とさずに ひとり15手ずつ おわったら、点の多いほうの 勝ち。</p>
       <p>1手の 持ち時間は <b>20秒</b>。すぎると その場で 落ちるよ。</p>
-      <p class="small">進化の順番は 試合ごとに かわるよ。画面下の 絵巻を 見てね。ひとりで遊ぶときは 落としたら おしまい。</p>
+      <p class="small">進化の順番は 試合ごとに かわるよ。画面下の 絵巻を 見てね。</p>
     </div>
     <div class="btns">
       <button id="btnTutorial" class="btn"><em>見</em>プレイ画面で見る</button>
@@ -290,6 +273,6 @@
 <script src="lib/matter.min.js"></script>
 <script src="lib/decomp.min.js"></script>
 <script src="lib/peerjs.min.js"></script>
-<script type="module" src="js/main.js?v=51ab4db0a4"></script>
+<script type="module" src="js/main.js?v=62c5fb8ec2"></script>
 </body>
 </html>

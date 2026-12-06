@@ -3,7 +3,7 @@ import { runTutorial } from './tutorial.js';
 import { loadAll, BG_IDS } from './assets.js';
 import { prepareDefs, makeChain, chainDef, TIERS, SPAWN_TIERS } from './world.js';
 import { Match, VW, TURN_LIMIT, view } from './game.js';
-import { Net, normalizeWord } from './net.js';
+import { Net } from './net.js';
 import { sfx, unlockAudio, getVolume, setVolume, bgm } from './sound.js';
 import { getRP, rankOf, matchPlan, unlockTitles, getTitle, getTitles, setTitle, titleName, TITLES, beginRanked, finishRanked, makeBot, emblemSVG, stakesOf, lossFor, leavePenalty, DELTA } from './rank.js';
 
@@ -665,25 +665,6 @@ async function doJoin() {
   }
 }
 
-async function doPassword() {
-  const raw = $('#passInput').value;
-  const word = normalizeWord(raw);
-  if (word.length < 2) { $('#passError').textContent = '2文字以上 いれてね'; return; }
-  localStorage.setItem('lastPass', raw);
-  $('#passInput').blur();
-  const n = new Net();
-  waitScreen('合言葉「' + raw.trim() + '」', 'あいてを さがしています…', () => n.cancel());
-  try {
-    const role = await n.passwordMatch(word, (st) => ($('#waitStatus').textContent = st));
-    if (!role || n.cancelled) return;
-    setupOnline(n, role);
-  } catch (e) {
-    n.cancel();
-    show('pass');
-    $('#passError').textContent = e.message;
-  }
-}
-
 let cancelWait = null;
 let waitBack = 'online';
 function waitScreen(title, status, onCancel, back = 'online') {
@@ -730,7 +711,6 @@ document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click'
   if (go === 'local' || go === 'solo') startOffline(go);
   else {
     if (go === 'join') { $('#codeInput').value = ''; $('#joinError').textContent = ''; }
-    if (go === 'pass') { $('#passInput').value = localStorage.getItem('lastPass') || ''; $('#passError').textContent = ''; }
     show(go);
   }
 }));
@@ -752,8 +732,6 @@ onBtn('#profileCard', () => { sfx.click(); openProfile(); });
 onBtn('#btnProfileOk', saveProfile);
 $('#nameInput').addEventListener('keydown', (e) => e.key === 'Enter' && $('#nameInput').blur());
 onBtn('#btnJoin', doJoin);
-onBtn('#btnPass', doPassword);
-$('#passInput').addEventListener('keydown', (e) => e.key === 'Enter' && doPassword());
 $('#codeInput').addEventListener('keydown', (e) => e.key === 'Enter' && doJoin());
 onBtn('#btnTutorial', () => { sfx.click(); tutForce = true; startOffline('solo'); });
 onBtn('#btnCancelWait', () => { cancelWait?.(); cancelWait = null; show(waitBack); });
