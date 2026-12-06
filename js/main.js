@@ -22,6 +22,12 @@ window.__dbg = () => ({ screen, mode: session?.mode, phase: match?.phase, cur: m
 window.__match = () => match;
 window.__net = () => net;
 
+// ---------- ゲームコレクション（mononokatari.com）の広告 ----------
+// 広告の部品が読み込まれていて、広告がオンのときだけ広告をはさむ。ふつうに開いたときは すぐ cb を呼ぶ
+const adThen = (name, cb) => (window.PortalAds ? window.PortalAds.breakThen('next', name, cb) : cb());
+// 広告をはさんでよいのは、相手を待たせない試合 (ひとりで / ふたりで / CPU) の あとだけ。ランク戦・オンラインは入れない
+const adOk = () => !!session && !session.ranked && ['solo', 'local', 'cpu'].includes(session.mode);
+
 // ---------- 画面 ----------
 
 // ホーム画面に追加したアプリは 閉じても裏で生きていて 読み直されないことがある。
@@ -769,14 +775,15 @@ onBtn('#btnPause', () => {
 });
 onBtn('#btnResume', () => { paused = false; $('#pause').hidden = true; });
 onBtn('#btnQuit', quitMatch);
-onBtn('#btnToMenu', backToMenu);
+onBtn('#btnToMenu', () => (adOk() ? adThen('tower-to-menu', backToMenu) : backToMenu()));
 onBtn('#btnAgain', () => {
   sfx.click();
   if (!session) return;
   if (session.ranked) { doRankMatch(); return; }
   if (session.mode === 'local' || session.mode === 'cpu' || session.mode === 'solo') {
     if (session.mode !== 'solo') session.first = 1 - session.first;
-    startMatch(session.first, randomBg());
+    const s = session;
+    adThen('tower-again', () => { if (session === s) startMatch(s.first, randomBg()); });
     return;
   }
   if (!net) return;
@@ -827,7 +834,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (!match || screen !== 'game') return;
-  if (!paused) {
+  if (!paused && !window.PortalAds?.active) { // 広告の間は止める
     acc += dt;
     let n = 0;
     while (acc >= 1 / 60 && n < 5) { match.tick(); acc -= 1 / 60; n++; }
