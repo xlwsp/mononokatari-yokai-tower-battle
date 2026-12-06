@@ -38,8 +38,9 @@ export function unlockAudio() {
 
 // ---------- 録音のような効果音 (AI で作った音声ファイル) ----------
 // 読み込みが終わるまで・読めなかったときは、下の合成の音で代わりに鳴らす
-const SAMPLES = { click: 'assets/sfx/click.m4a', land: 'assets/sfx/land.m4a', merge: 'assets/sfx/merge.m4a', promo: 'assets/sfx/promo.m4a' };
-const SAMPLE_VOL = { click: 0.9, land: 0.8, merge: 0.75, promo: 0.85 };
+const SAMPLE_VOL = { click: 0.9, land: 0.8, merge: 0.75, promo: 0.85, rotate: 0.6, drop: 0.6, fall: 0.8, turn: 0.7, tick: 0.6, found: 0.85 };
+const SAMPLES = Object.fromEntries(Object.keys(SAMPLE_VOL).map(k => [k, `assets/sfx/${k}.m4a`]));
+const playing = {};   // mono の音は、前の音を止めてから鳴らす（くり返し押したときに重ならない）
 const buf = {};
 let samplesAsked = false;
 function loadSamples() {
@@ -53,7 +54,7 @@ function loadSamples() {
   }
 }
 // 鳴らせたら true。rate で高さ（と速さ）を変える
-function sample(k, { rate = 1, gain = 1, delay = 0 } = {}) {
+function sample(k, { rate = 1, gain = 1, delay = 0, mono = false } = {}) {
   if (!ac || vol.sfx <= 0 || !buf[k]) return false;
   const s = ac.createBufferSource();
   const g = ac.createGain();
@@ -61,6 +62,7 @@ function sample(k, { rate = 1, gain = 1, delay = 0 } = {}) {
   s.playbackRate.value = rate;
   g.gain.value = SAMPLE_VOL[k] * gain;
   s.connect(g).connect(sfxBus);
+  if (mono) { try { playing[k]?.stop(); } catch (e) { /* もう止まっている */ } playing[k] = s; }
   s.start(ac.currentTime + delay);
   return true;
 }
@@ -85,11 +87,13 @@ function tone(freq, dur, { type = 'sine', vol = 0.15, slide = 0, delay = 0 } = {
 export const sfx = {
   // ボタンの音: 木魚の「ポク」（聞こえやすく大きめ）
   click: () => sample('click', { rate: jitter(0.03) }) || tone(700, 0.06, { type: 'triangle', vol: 0.28 }),
-  rotate: () => tone(900, 0.05, { type: 'triangle', vol: 0.08, slide: 200 }),
-  drop: () => tone(520, 0.12, { type: 'triangle', vol: 0.12, slide: -260 }),
+  // 回す: 着物のそでの「シュッ」／落とす: 風を切る「ヒュッ」
+  rotate: () => sample('rotate', { rate: jitter(0.05), mono: true }) || tone(900, 0.05, { type: 'triangle', vol: 0.08, slide: 200 }),
+  drop: () => sample('drop', { rate: jitter(0.04), mono: true }) || tone(520, 0.12, { type: 'triangle', vol: 0.12, slide: -260 }),
   // 着地: 木の台に「コトッ」
   land: () => sample('land', { rate: jitter(0.06) }) || tone(140, 0.14, { vol: 0.25, slide: -50 }),
-  turn: () => { tone(660, 0.08, { vol: 0.08 }); tone(990, 0.1, { vol: 0.08, delay: 0.08 }); },
+  // 自分の番: 風鈴の「チリン」
+  turn: () => { if (sample('turn')) return; tone(660, 0.08, { vol: 0.08 }); tone(990, 0.1, { vol: 0.08, delay: 0.08 }); },
   merge: (tier, combo) => {
     // 合体: 木の「ポン」＋鈴。段が上がるほど高く、連鎖すると もう一度 高い音を重ねる
     const r = 2 ** (Math.min(tier, 12) / 24);
@@ -108,10 +112,12 @@ export const sfx = {
     if (sample('promo', { gain: big ? 1 : 0.85 })) return;
     found(big);
   },
-  // 対戦相手が見つかったとき（今までの合成の音）
-  found: (big) => found(big),
-  tick: () => tone(1200, 0.05, { type: 'square', vol: 0.05 }),
-  fall: () => tone(600, 0.6, { type: 'sawtooth', vol: 0.08, slide: -500 }),
+  // 対戦相手が見つかったとき: 太鼓「ドドン」＋琴
+  found: (big) => sample('found') || found(big),
+  // 残り時間のカウント: 小さな木の「コッ」
+  tick: () => sample('tick', { mono: true }) || tone(1200, 0.05, { type: 'square', vol: 0.05 }),
+  // 場外に落ちた: ヒューッと落ちて「カラン」
+  fall: () => sample('fall') || tone(600, 0.6, { type: 'sawtooth', vol: 0.08, slide: -500 }),
   win: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, { type: 'triangle', vol: 0.12, delay: i * 0.11 })),
   lose: () => [392, 330, 262].forEach((f, i) => tone(f, 0.25, { type: 'triangle', vol: 0.1, delay: i * 0.16 })),
 };
