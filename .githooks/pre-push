@@ -1,0 +1,11 @@
+#!/bin/sh
+# GitHub の main に送るときに、ゲームコレクション（mononokatari.com）の同じゲームも、送る版にそろえる
+# （うまくいかなくても、GitHub への送信は止めない）
+# 有効にするには（パソコンごとに1回）:  git config core.hooksPath .githooks
+ROOT=$(git rev-parse --show-toplevel)
+while read lref lsha rref rsha; do
+  if [ "$rref" = "refs/heads/main" ] && [ "$lsha" != "0000000000000000000000000000000000000000" ]; then
+    bash "$ROOT/tools/sync_portal.sh" "$lsha" </dev/null || true
+  fi
+done
+exit 0
