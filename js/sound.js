@@ -31,9 +31,40 @@ export function unlockAudio() {
       applyBus();
     }
     if (ac.state !== 'running') ac.resume();
+    loadSamples();
   } catch (e) { /* 音が出なくてもゲームは続ける */ }
   bgm.unlock();
 }
+
+// ---------- 録音のような効果音 (AI で作った音声ファイル) ----------
+// 読み込みが終わるまで・読めなかったときは、下の合成の音で代わりに鳴らす
+const SAMPLES = { click: 'assets/sfx/click.m4a', land: 'assets/sfx/land.m4a', merge: 'assets/sfx/merge.m4a', promo: 'assets/sfx/promo.m4a' };
+const SAMPLE_VOL = { click: 0.9, land: 0.8, merge: 0.75, promo: 0.85 };
+const buf = {};
+let samplesAsked = false;
+function loadSamples() {
+  if (samplesAsked || !ac) return;
+  samplesAsked = true;
+  for (const [k, url] of Object.entries(SAMPLES)) {
+    fetch(url).then(r => r.arrayBuffer())
+      .then(a => new Promise((ok, ng) => ac.decodeAudioData(a, ok, ng)))
+      .then(b => { buf[k] = b; })
+      .catch(() => { /* 合成の音のまま */ });
+  }
+}
+// 鳴らせたら true。rate で高さ（と速さ）を変える
+function sample(k, { rate = 1, gain = 1, delay = 0 } = {}) {
+  if (!ac || vol.sfx <= 0 || !buf[k]) return false;
+  const s = ac.createBufferSource();
+  const g = ac.createGain();
+  s.buffer = buf[k];
+  s.playbackRate.value = rate;
+  g.gain.value = SAMPLE_VOL[k] * gain;
+  s.connect(g).connect(sfxBus);
+  s.start(ac.currentTime + delay);
+  return true;
+}
+const jitter = (k) => 1 + (Math.random() * 2 - 1) * k;   // 毎回すこしだけ高さを変えて、同じ音のくり返しに聞こえにくくする
 
 function tone(freq, dur, { type = 'sine', vol = 0.15, slide = 0, delay = 0 } = {}) {
   if (!ac || vol.sfx <= 0) return;
@@ -52,29 +83,44 @@ function tone(freq, dur, { type = 'sine', vol = 0.15, slide = 0, delay = 0 } = {
 }
 
 export const sfx = {
-  click: () => tone(700, 0.06, { type: 'triangle', vol: 0.28 }), // ボタンの音（聞こえやすく大きめ）
+  // ボタンの音: 木魚の「ポク」（聞こえやすく大きめ）
+  click: () => sample('click', { rate: jitter(0.03) }) || tone(700, 0.06, { type: 'triangle', vol: 0.28 }),
   rotate: () => tone(900, 0.05, { type: 'triangle', vol: 0.08, slide: 200 }),
   drop: () => tone(520, 0.12, { type: 'triangle', vol: 0.12, slide: -260 }),
-  land: () => tone(140, 0.14, { vol: 0.25, slide: -50 }),
+  // 着地: 木の台に「コトッ」
+  land: () => sample('land', { rate: jitter(0.06) }) || tone(140, 0.14, { vol: 0.25, slide: -50 }),
   turn: () => { tone(660, 0.08, { vol: 0.08 }); tone(990, 0.1, { vol: 0.08, delay: 0.08 }); },
   merge: (tier, combo) => {
+    // 合体: 木の「ポン」＋鈴。段が上がるほど高く、連鎖すると もう一度 高い音を重ねる
+    const r = 2 ** (Math.min(tier, 12) / 24);
+    if (sample('merge', { rate: r * jitter(0.02) })) {
+      if (combo >= 2) sample('merge', { rate: r * 1.26, gain: 0.55, delay: 0.09 });
+      return;
+    }
     const base = 330 * 2 ** (Math.min(tier, 12) / 6);
     tone(base, 0.12, { type: 'triangle', vol: 0.13, slide: base * 0.5 });
     tone(base * 1.5, 0.16, { type: 'sine', vol: 0.1, delay: 0.06 });
     if (combo >= 2) tone(base * 2, 0.18, { type: 'triangle', vol: 0.09, delay: 0.12 });
     if (tier >= 8) [1, 1.26, 1.5, 2].forEach((k, i) => tone(base * k, 0.2, { type: 'triangle', vol: 0.08, delay: 0.18 + i * 0.07 }));
   },
+  // ランクアップ: 太鼓・鈴・笛のお祝い
   promo: (big) => {
-    const notes = big ? [523, 659, 784, 1046, 1318, 1568] : [587, 784, 988, 1175];
-    notes.forEach((f, i) => tone(f, 0.22, { type: 'triangle', vol: 0.12, delay: 0.25 + i * 0.09 }));
-    tone(big ? 2093 : 1568, 0.6, { type: 'sine', vol: 0.08, delay: 0.25 + notes.length * 0.09 });
-    tone(90, 0.5, { vol: 0.25, slide: -40 });
+    if (sample('promo', { gain: big ? 1 : 0.85 })) return;
+    found(big);
   },
+  // 対戦相手が見つかったとき（今までの合成の音）
+  found: (big) => found(big),
   tick: () => tone(1200, 0.05, { type: 'square', vol: 0.05 }),
   fall: () => tone(600, 0.6, { type: 'sawtooth', vol: 0.08, slide: -500 }),
   win: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, { type: 'triangle', vol: 0.12, delay: i * 0.11 })),
   lose: () => [392, 330, 262].forEach((f, i) => tone(f, 0.25, { type: 'triangle', vol: 0.1, delay: i * 0.16 })),
 };
+function found(big) {
+  const notes = big ? [523, 659, 784, 1046, 1318, 1568] : [587, 784, 988, 1175];
+  notes.forEach((f, i) => tone(f, 0.22, { type: 'triangle', vol: 0.12, delay: 0.25 + i * 0.09 }));
+  tone(big ? 2093 : 1568, 0.6, { type: 'sine', vol: 0.08, delay: 0.25 + notes.length * 0.09 });
+  tone(90, 0.5, { vol: 0.25, slide: -40 });
+}
 
 // ---------- BGM (音声ファイル) ----------
 // ブラウザは 画面を一度タップするまで 音を出せないので、want だけ覚えておいて unlock 後に鳴らす。

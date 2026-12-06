@@ -514,7 +514,7 @@ function showFound(sub = '') {
   $('#foundSub').innerHTML = sub;
   el.hidden = false;
   el.classList.remove('play'); void el.offsetWidth; el.classList.add('play');
-  sfx.promo(false);
+  sfx.found(false);
   clearTimeout(showFound.t);
   showFound.t = setTimeout(() => (el.hidden = true), 2000);
 }
