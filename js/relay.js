@@ -1,7 +1,7 @@
 // 中継 (リレー) 通信: WebRTC の直接通信がつながらないとき (違う Wi-Fi・モバイル回線どうし など) に、
 // 公開 MQTT ブローカーを WebSocket (wss, 443系) 経由で使ってメッセージを中継する。
 // MQTT 3.1.1 の必要最小限 (CONNECT / SUBSCRIBE / PUBLISH QoS0 / PING) だけを自前で実装。
-const BROKERS = [
+export const BROKERS = [
   'wss://broker.emqx.io:8084/mqtt',
   'wss://broker.hivemq.com:8884/mqtt',
 ];
@@ -14,8 +14,15 @@ function str(s) { const b = enc.encode(s); return [b.length >> 8, b.length & 255
 function varLen(n) { const out = []; do { let d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 128; out.push(d); } while (n > 0); return out; }
 function packet(type, body) { return new Uint8Array([type, ...varLen(body.length), ...body]); }
 
-class Client {
-  constructor() {
+// 「a/b/+」のような + (1段ぶん なんでも) の入った購読と 届いた topic が合うか
+function topicMatch(pat, topic) {
+  const a = pat.split('/'), b = topic.split('/');
+  return a.length === b.length && a.every((x, i) => x === '+' || x === b[i]);
+}
+
+export class Client {
+  constructor(brokers = BROKERS) {
+    this.brokers = brokers;
     this.ws = null;
     this.ready = null;
     this.subs = new Map();    // topic -> Set<fn>
@@ -26,7 +33,7 @@ class Client {
   connect() {
     if (this.ready) return this.ready;
     this.ready = (async () => {
-      for (const url of BROKERS) {
+      for (const url of this.brokers) {
         if (await this._open(url)) return true;
       }
       this.ready = null;
@@ -88,8 +95,13 @@ class Client {
         const tl = (b[j] << 8) | b[j + 1];
         const topic = dec.decode(b.subarray(j + 2, j + 2 + tl));
         const payload = dec.decode(b.subarray(j + 2 + tl, j + len));
-        const fns = this.subs.get(topic);
-        if (fns) { let m; try { m = JSON.parse(payload); } catch (e) { m = null; } if (m) for (const fn of [...fns]) fn(m); }
+        let m = null;
+        try { m = JSON.parse(payload); } catch (e) { m = null; }
+        if (m) {
+          for (const [pat, fns] of this.subs) {
+            if (pat === topic || (pat.includes('+') && topicMatch(pat, topic))) for (const fn of [...fns]) fn(m, topic);
+          }
+        }
       }
       i = j + len;
     }
@@ -115,9 +127,10 @@ class Client {
     };
   }
 
-  publish(topic, obj) {
+  // retain: ブローカーに「最後の1通」を残してもらう (あとから購読した人にも届く)
+  publish(topic, obj, retain = false) {
     if (!this.ws || this.ws.readyState !== 1) return false;
-    this.ws.send(packet(0x30, [...str(topic), ...enc.encode(JSON.stringify(obj))]));
+    this.ws.send(packet(retain ? 0x31 : 0x30, [...str(topic), ...enc.encode(JSON.stringify(obj))]));
     return true;
   }
 }

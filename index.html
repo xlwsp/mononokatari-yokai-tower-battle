@@ -16,25 +16,26 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&family=Zen+Maru+Gothic:wght@500;700&display=swap">
   <!-- stamp:start -->
   <script>
-  window.BUILD = '42f4e22f2b';
+  window.BUILD = 'd821c67d13';
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(v => {
     if (v.b && v.b !== window.BUILD && !location.search.includes('b=' + v.b)) {
       const u = new URL(location.href); u.searchParams.set('b', v.b); location.replace(u);
     }
   }).catch(() => {});
   </script>
-  <link rel="stylesheet" href="css/style.css?v=b0c69126a3">
+  <link rel="stylesheet" href="css/style.css?v=4880b5dd89">
   <script type="importmap">
   { "imports": {
     "./js/assets.js": "./js/assets.js?v=f2db8f56d4",
+    "./js/board.js": "./js/board.js?v=ea8238f178",
     "./js/cpu.js": "./js/cpu.js?v=78f6ab1115",
     "./js/game.js": "./js/game.js?v=77666c8092",
-    "./js/main.js": "./js/main.js?v=78f33bda5c",
+    "./js/main.js": "./js/main.js?v=a114d0c516",
     "./js/net.js": "./js/net.js?v=fd82759a99",
     "./js/pieces-data.js": "./js/pieces-data.js?v=69df0ff16a",
-    "./js/rank.js": "./js/rank.js?v=274359cf0b",
-    "./js/relay.js": "./js/relay.js?v=918385ff1b",
-    "./js/sound.js": "./js/sound.js?v=6acdf20037",
+    "./js/rank.js": "./js/rank.js?v=a09166bdbf",
+    "./js/relay.js": "./js/relay.js?v=34068edbfc",
+    "./js/sound.js": "./js/sound.js?v=f373fb988f",
     "./js/tutorial.js": "./js/tutorial.js?v=38101ffeb0",
     "./js/world.js": "./js/world.js?v=b7fe003d39"
   } }
@@ -114,6 +115,7 @@
       <button class="btn btn-rank" data-online="rank"><em>段</em>ランクマッチ</button>
       <button class="btn" data-go="cpu"><em>壱</em>CPUと対戦</button>
       <button class="btn" data-go="online"><em>弐</em>オンライン対戦</button>
+      <button class="btn" data-go="board"><em>順</em>全国ランキング</button>
       <button class="btn btn-sub" data-go="help">遊び方</button>
     </div>
     <button id="btnMute" class="round-btn small corner" aria-label="音量"><span>♪</span></button>
@@ -181,6 +183,17 @@
     <p id="waitStatus" class="note"></p>
     <div class="btns">
       <button id="btnCancelWait" class="btn btn-sub">やめる</button>
+    </div>
+  </section>
+
+  <!-- 全国ランキング -->
+  <section id="scr-board" class="screen menu-screen">
+    <div class="art-bg"></div>
+    <h2 class="screen-title">全国ランキング</h2>
+    <p class="note" id="boardMe"></p>
+    <div class="board-list" id="boardList"></div>
+    <div class="btns">
+      <button class="btn btn-sub" data-go="menu">もどる</button>
     </div>
   </section>
 
@@ -273,6 +286,6 @@
 <script src="lib/matter.min.js"></script>
 <script src="lib/decomp.min.js"></script>
 <script src="lib/peerjs.min.js"></script>
-<script type="module" src="js/main.js?v=78f33bda5c"></script>
+<script type="module" src="js/main.js?v=a114d0c516"></script>
 </body>
 </html>

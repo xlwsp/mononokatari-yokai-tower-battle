@@ -5,6 +5,7 @@ import { prepareDefs, makeChain, chainDef, TIERS, SPAWN_TIERS } from './world.js
 import { Match, VW, TURN_LIMIT, view } from './game.js';
 import { Net } from './net.js';
 import { sfx, unlockAudio, getVolume, setVolume, bgm } from './sound.js';
+import { publishMe, watchBoard, getMyId } from './board.js';
 import { getRP, rankOf, matchPlan, unlockTitles, getTitle, getTitles, setTitle, titleName, TITLES, beginRanked, finishRanked, makeBot, emblemSVG, stakesOf, lossFor, leavePenalty, DELTA } from './rank.js';
 
 const $ = (s) => document.querySelector(s);
@@ -35,7 +36,7 @@ const adOk = () => !!session && !session.ranked && ['solo', 'local', 'cpu'].incl
 let lastUpdateCheck = 0, newBuild = null;
 function reloadIfIdle() {
   if (!newBuild) return;
-  if (!['title', 'menu', 'online', 'help', 'profile'].includes(screen) || !$('#confirm').hidden) return;   // 対戦中・マッチング中は あとで
+  if (!['title', 'menu', 'online', 'help', 'profile', 'board'].includes(screen) || !$('#confirm').hidden) return;   // 対戦中・マッチング中は あとで
   const u = new URL(location.href);
   u.searchParams.set('b', newBuild);
   location.replace(u);
@@ -198,6 +199,7 @@ function buildChainStrip(chain) {
 
 // ランクの増減をゲージでアニメーション表示 (段をまたぐときは 満タン→昇格 / 空→降格 の演出)
 function showRankChange(res) {
+  shareMe();
   const g = $('#rankGauge');
   if (!res) { g.hidden = true; return; }
   g.hidden = false;
@@ -329,9 +331,45 @@ function saveProfile() {
   if (!name) { $('#nameError').textContent = 'なまえを いれてね'; return; }
   localStorage.setItem('name', name);
   setTitle(profileSel);
+  shareMe();
   sfx.click();
   show('menu');
 }
+
+// ---------- 全国ランキング ----------
+function shareMe() { publishMe(myName(), getTitle()); }
+let boardStop = null;
+function openBoard() {
+  const box = $('#boardList');
+  const me = $('#boardMe');
+  box.innerHTML = '';
+  me.textContent = 'よみこみ中…';
+  boardStop?.();
+  shareMe();
+  let got = false;
+  const myId = getMyId();
+  const slow = setTimeout(() => { if (!got) me.textContent = 'まだ だれも のっていないか、つながりにくいみたい。すこし待ってね'; }, 6000);
+  boardStop = watchBoard((list) => {
+    got = true;
+    clearTimeout(slow);
+    box.innerHTML = '';
+    let mine = -1;
+    list.forEach((e, i) => {
+      const r = rankOf(e.rp);
+      const row = document.createElement('div');
+      row.className = 'bd-row' + (e.id === myId ? ' me' : '') + (i < 3 ? ' top' + (i + 1) : '');
+      row.style.setProperty('--rc', r.color);
+      if (e.id === myId) mine = i;
+      row.innerHTML = `<span class="bd-pos">${i + 1}</span>${rankIcon(e.rp, 34)}<span class="bd-info"><b class="bd-name"></b><small class="bd-title"></small></span><span class="bd-rank"><b>${r.label}</b><small>${r.pts}p</small></span>`;
+      row.querySelector('.bd-name').textContent = e.n;
+      row.querySelector('.bd-title').textContent = titleName(e.ti);
+      box.appendChild(row);
+    });
+    me.textContent = `${list.length}人が ランクマッチで あそんでいるよ` + (mine >= 0 ? ` ／ あなたは ${mine + 1}位` : '');
+  });
+  show('board');
+}
+function closeBoard() { boardStop?.(); boardStop = null; }
 
 function escapeHTML(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
@@ -737,6 +775,8 @@ document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click'
   unlockAudio();
   sfx.click();
   const go = b.dataset.go;
+  if (screen === 'board') closeBoard();
+  if (go === 'board') { openBoard(); return; }
   if (go === 'local' || go === 'solo') startOffline(go);
   else {
     if (go === 'join') { $('#codeInput').value = ''; $('#joinError').textContent = ''; }
@@ -893,6 +933,7 @@ setInterval(() => {
   prepareDefs();
   finishRanked('leave');         // 前回ランク戦の途中で閉じていたら 途中退室で確定
   unlockTitles(getRP());         // 今のランクまでの称号を そろえる
+  setTimeout(shareMe, 3000);     // ランキングの自分の札を 今のランクに (起動が落ち着いてから)
   show('title');
   requestAnimationFrame(frame);
 })();

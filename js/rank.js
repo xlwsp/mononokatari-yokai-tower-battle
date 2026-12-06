@@ -46,6 +46,7 @@ export function rankOf(rp) {
  * (前の試合が終わらずに残っていたら、それは負けとして確定)
  */
 export function beginRanked() {
+  localStorage.setItem('rankPlayed', '1');
   localStorage.removeItem(PENDING);
   const before = getRP();
   setRP(before - leavePenalty(before));      // 閉じたり抜けたりしたら このまま 途中退室あつかい
