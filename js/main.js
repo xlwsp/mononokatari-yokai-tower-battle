@@ -1,4 +1,5 @@
 // 画面遷移・入力・ループ
+import { runTutorial } from './tutorial.js';
 import { loadAll, BG_IDS } from './assets.js';
 import { prepareDefs, makeChain, chainDef, TIERS, SPAWN_TIERS } from './world.js';
 import { Match, VW, TURN_LIMIT, view } from './game.js';
@@ -372,6 +373,30 @@ function startMatch(first, bg, chain = makeChain()) {
   $('#pieceName').textContent = '';
   showStakes();
   match.start();
+  maybeTutorial();
+}
+
+// はじめての対戦（ひとりで・ふたりで・CPU）では、10秒くらいの遊び方を見せる。そのあいだは止めておく
+// （オンライン対戦は止められないので出さない。遊び方の画面の「画面で見る」でいつでも見られる）
+let tutForce = false;
+function maybeTutorial() {
+  const offline = ['solo', 'local', 'cpu'].includes(session?.mode);
+  let seen = false;
+  try { seen = localStorage.getItem('tutSeen') === '1'; } catch (e) { /* 無視 */ }
+  if (!offline || (seen && !tutForce)) return;
+  tutForce = false;
+  paused = true;
+  const solo = session.mode === 'solo';
+  runTutorial([
+    { el: null, drag: true, text: '指で左右にドラッグして、落とす場所をきめる' },
+    { el: '#btnRotR', text: '回すボタンで、45°ずつ向きを変える' },
+    { el: '#btnDrop', text: '「おとす」をタップで落とす！' },
+    { el: '#chain', text: 'おなじ妖怪がくっつくと進化！ 進化の順番はこの絵巻' },
+    { el: '#movesBox', text: solo ? '台から落としたらおしまい。高い点をめざそう！' : '台から落としたら負け！ 手がなくなったら点の多いほうが勝ち' },
+  ]).then(() => {
+    try { localStorage.setItem('tutSeen', '1'); } catch (e) { /* 無視 */ }
+    if (screen === 'game' && $('#pause').hidden) paused = false;
+  });
 }
 
 // 昇格戦・降格戦なら 看板の下に出す
@@ -685,6 +710,7 @@ onBtn('#btnJoin', doJoin);
 onBtn('#btnPass', doPassword);
 $('#passInput').addEventListener('keydown', (e) => e.key === 'Enter' && doPassword());
 $('#codeInput').addEventListener('keydown', (e) => e.key === 'Enter' && doJoin());
+onBtn('#btnTutorial', () => { sfx.click(); tutForce = true; startOffline('solo'); });
 onBtn('#btnCancelWait', () => { cancelWait?.(); cancelWait = null; show(waitBack); });
 
 onBtn('#btnPause', () => {
