@@ -38,7 +38,7 @@ export function unlockAudio() {
 
 // ---------- 録音のような効果音 (AI で作った音声ファイル) ----------
 // 読み込みが終わるまで・読めなかったときは、下の合成の音で代わりに鳴らす
-const SAMPLE_VOL = { click: 0.9, land: 0.8, merge: 0.75, promo: 0.85, rotate: 0.6, drop: 0.6, fall: 0.8, turn: 0.7, tick: 0.6, found: 0.85 };
+const SAMPLE_VOL = { click: 0.9, land: 0.8, promo: 0.85, rotate: 0.6, drop: 0.6, fall: 0.8, turn: 0.7, tick: 0.6, found: 0.85 };
 const SAMPLES = Object.fromEntries(Object.keys(SAMPLE_VOL).map(k => [k, `assets/sfx/${k}.m4a`]));
 const playing = {};   // mono の音は、前の音を止めてから鳴らす（くり返し押したときに重ならない）
 const buf = {};
@@ -95,12 +95,8 @@ export const sfx = {
   // 自分の番: 風鈴の「チリン」
   turn: () => { if (sample('turn')) return; tone(660, 0.08, { vol: 0.08 }); tone(990, 0.1, { vol: 0.08, delay: 0.08 }); },
   merge: (tier, combo) => {
-    // 合体: 木の「ポン」＋鈴。段が上がるほど高く、連鎖すると もう一度 高い音を重ねる
-    const r = 2 ** (Math.min(tier, 12) / 24);
-    if (sample('merge', { rate: r * jitter(0.02) })) {
-      if (combo >= 2) sample('merge', { rate: r * 1.26, gain: 0.55, delay: 0.09 });
-      return;
-    }
+    // 合体（進化）: 段が上がるほど高い音。連鎖すると もう一つ高い音を重ねる
+    // （AI で作った音は高さを変えると不自然に聞こえたので、もとの音にもどした）
     const base = 330 * 2 ** (Math.min(tier, 12) / 6);
     tone(base, 0.12, { type: 'triangle', vol: 0.13, slide: base * 0.5 });
     tone(base * 1.5, 0.16, { type: 'sine', vol: 0.1, delay: 0.06 });
