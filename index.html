@@ -16,23 +16,23 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&family=Zen+Maru+Gothic:wght@500;700&display=swap">
   <!-- stamp:start -->
   <script>
-  window.BUILD = '9352dc47c6';
+  window.BUILD = '3478ac7fe1';
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(v => {
     if (v.b && v.b !== window.BUILD && !location.search.includes('b=' + v.b)) {
       const u = new URL(location.href); u.searchParams.set('b', v.b); location.replace(u);
     }
   }).catch(() => {});
   </script>
-  <link rel="stylesheet" href="css/style.css?v=c91e4c977a">
+  <link rel="stylesheet" href="css/style.css?v=b0c69126a3">
   <script type="importmap">
   { "imports": {
     "./js/assets.js": "./js/assets.js?v=f2db8f56d4",
     "./js/cpu.js": "./js/cpu.js?v=78f6ab1115",
     "./js/game.js": "./js/game.js?v=77666c8092",
-    "./js/main.js": "./js/main.js?v=4eab5c8b4e",
+    "./js/main.js": "./js/main.js?v=51ab4db0a4",
     "./js/net.js": "./js/net.js?v=fd82759a99",
     "./js/pieces-data.js": "./js/pieces-data.js?v=69df0ff16a",
-    "./js/rank.js": "./js/rank.js?v=797b5590db",
+    "./js/rank.js": "./js/rank.js?v=274359cf0b",
     "./js/relay.js": "./js/relay.js?v=918385ff1b",
     "./js/sound.js": "./js/sound.js?v=135d76ec1b",
     "./js/tutorial.js": "./js/tutorial.js?v=38101ffeb0",
@@ -230,6 +230,16 @@
     </div>
   </div>
 
+  <!-- 確認 -->
+  <div id="confirm" class="overlay" hidden>
+    <div class="scroll panel">
+      <div id="cfTitle" class="panel-title"></div>
+      <div id="cfBody" class="cf-body"></div>
+      <button id="cfOk" class="btn"></button>
+      <button id="cfNo" class="btn btn-sub"></button>
+    </div>
+  </div>
+
   <!-- 音量 -->
   <div id="volume" class="overlay" hidden>
     <div class="scroll panel">
@@ -280,6 +290,6 @@
 <script src="lib/matter.min.js"></script>
 <script src="lib/decomp.min.js"></script>
 <script src="lib/peerjs.min.js"></script>
-<script type="module" src="js/main.js?v=4eab5c8b4e"></script>
+<script type="module" src="js/main.js?v=51ab4db0a4"></script>
 </body>
 </html>

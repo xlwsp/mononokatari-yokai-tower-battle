@@ -5,7 +5,7 @@ import { prepareDefs, makeChain, chainDef, TIERS, SPAWN_TIERS } from './world.js
 import { Match, VW, TURN_LIMIT, view } from './game.js';
 import { Net, normalizeWord } from './net.js';
 import { sfx, unlockAudio, getVolume, setVolume, bgm } from './sound.js';
-import { getRP, rankOf, matchPlan, unlockTitles, getTitle, getTitles, setTitle, titleName, TITLES, beginRanked, finishRanked, makeBot, emblemSVG, stakesOf } from './rank.js';
+import { getRP, rankOf, matchPlan, unlockTitles, getTitle, getTitles, setTitle, titleName, TITLES, beginRanked, finishRanked, makeBot, emblemSVG, stakesOf, lossFor, leavePenalty, DELTA } from './rank.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#game');
@@ -512,8 +512,53 @@ function leaveOnline() {
   }
 }
 
+// 確認の巻物。はい → true / いいえ → false
+function askConfirm({ title, body, ok, no = 'やめる', danger = false }) {
+  return new Promise((resolve) => {
+    $('#cfTitle').textContent = title;
+    $('#cfBody').innerHTML = body;
+    $('#cfOk').textContent = ok;
+    $('#cfOk').classList.toggle('btn-danger', danger);
+    $('#cfNo').textContent = no;
+    $('#confirm').hidden = false;
+    askConfirm.done = (v) => { $('#confirm').hidden = true; askConfirm.done = null; resolve(v); };
+  });
+}
+onBtn('#cfOk', () => { sfx.click(); askConfirm.done?.(true); });
+onBtn('#cfNo', () => { sfx.click(); askConfirm.done?.(false); });
+
+// ランクマッチを始める前の確認
+async function confirmRankMatch() {
+  const rp = getRP(), r = rankOf(rp);
+  const ok = await askConfirm({
+    title: 'ランクマッチ',
+    body: `<div class="cf-rank">${rankIcon(rp, 40)}<span>${escapeHTML(r.name)}${r.div ? ' ' + ['', 'I', 'II'][r.div] : ''} <small>${r.pts}p</small></span></div>`
+      + `<div class="cf-pts"><span>勝ち <b class="plus">+${DELTA}p</b></span><span>負け <b class="minus">-${lossFor(rp)}p</b></span><span>途中退室 <b class="minus">-${leavePenalty(rp)}p</b></span></div>`
+      + `<div>マッチングを 開始しますか？</div>`,
+    ok: 'マッチング開始',
+  });
+  if (ok) doRankMatch();
+}
+
+function rankInProgress() { return !!(session?.ranked && match && match.phase !== 'over'); }
+
+async function quitMatch() {
+  if (rankInProgress()) {
+    const rp = session.myRp ?? getRP();
+    const ok = await askConfirm({
+      title: '対戦をやめますか？',
+      body: `ランクマッチの 途中で抜けると<br><span class="warn">負け</span>になり、ポイントが <span class="warn">-${leavePenalty(rp)}p</span><br>下がります。本当に やめますか？`,
+      ok: `やめる（-${leavePenalty(rp)}p）`,
+      no: 'つづける',
+      danger: true,
+    });
+    if (!ok) return;
+  }
+  backToMenu();
+}
+
 function backToMenu() {
-  if (session?.ranked && match && match.phase !== 'over') finishRanked('lose');
+  if (rankInProgress()) finishRanked('leave');
   match?.destroy();
   match = null;
   leaveOnline();
@@ -696,7 +741,7 @@ document.querySelectorAll('[data-cpu]').forEach((b) => b.addEventListener('click
 document.querySelectorAll('[data-online]').forEach((b) => b.addEventListener('click', () => {
   sfx.click();
   if (b.dataset.online === 'random') doRandomMatch();
-  else if (b.dataset.online === 'rank') doRankMatch();
+  else if (b.dataset.online === 'rank') confirmRankMatch();
   else doCreateRoom();
 }));
 for (const [sel, dir] of [['#btnRotL', -1], ['#btnRotR', 1]]) {
@@ -722,7 +767,7 @@ onBtn('#btnPause', () => {
   $('#pause').hidden = false;
 });
 onBtn('#btnResume', () => { paused = false; $('#pause').hidden = true; });
-onBtn('#btnQuit', backToMenu);
+onBtn('#btnQuit', quitMatch);
 onBtn('#btnToMenu', backToMenu);
 onBtn('#btnAgain', () => {
   sfx.click();
@@ -838,7 +883,7 @@ setInterval(() => {
   resize();
   await loadAll((p) => ($('#loadBar').style.width = Math.round(p * 100) + '%'));
   prepareDefs();
-  finishRanked('lose');          // 前回ランク戦の途中で閉じていたら負けで確定
+  finishRanked('leave');         // 前回ランク戦の途中で閉じていたら 途中退室で確定
   unlockTitles(getRP());         // 今のランクまでの称号を そろえる
   show('title');
   requestAnimationFrame(frame);

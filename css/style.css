@@ -545,6 +545,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @keyframes stakesIn { from { opacity: 0; scale: .6; } }
 @keyframes stakesGlow { to { box-shadow: 0 0 16px rgba(255,220,120,1); filter: brightness(1.15); } }
 
+/* ---------- 確認 ---------- */
+#confirm { z-index: 95; }   /* はじめての遊び方 (z-index 90) より前に */
+#pause:has(~ #confirm:not([hidden])) .panel { visibility: hidden; }
+.cf-body { width: 92%; text-align: center; font-size: 14px; line-height: 1.7; color: #4a2a18; }
+.cf-body .cf-rank { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 4px; font-family: var(--brush); font-size: 22px; color: var(--ink); }
+.cf-body .cf-rank small { font-family: inherit; font-size: 14px; color: #7a3a22; }
+.cf-body .cf-pts { display: flex; justify-content: center; gap: 14px; font-size: 13px; }
+.cf-body .cf-pts b { font-size: 16px; }
+.cf-body .plus { color: #2f7a3a; }
+.cf-body .minus { color: var(--shu); }
+.cf-body .warn { color: var(--shu); font-weight: 700; }
+.btn.btn-danger { filter: hue-rotate(-30deg) saturate(1.4); }
+
 /* ---------- 音量 ---------- */
 #volume { z-index: 30; }
 #pause:has(~ #volume:not([hidden])) .panel { visibility: hidden; }   /* 一時停止の巻物と重ねない */

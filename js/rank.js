@@ -7,6 +7,9 @@ export const TIER_COLORS = ['#c47a45', '#c9d1db', '#f0c44c', '#7fe0d0', '#8fc8ff
 export const DELTA = 20;                                // 勝ち
 export const LOSS = [0, 5, 10, 15, 20, 25, 30];         // 負け (ランク帯ごと)
 export const lossFor = (rp) => LOSS[rankOf(rp).tier];
+// 途中で抜けたとき: ふつうの負けより さらに 10p 多く下がる (ブロンズでも下がる)
+export const LEAVE_EXTRA = 10;
+export const leavePenalty = (rp) => lossFor(rp) + LEAVE_EXTRA;
 const PER = 100;
 export const DIVS = 2;
 const SENNIN_AT = TIER_NAMES.length * DIVS * PER;   // 1200
@@ -45,17 +48,18 @@ export function rankOf(rp) {
 export function beginRanked() {
   localStorage.removeItem(PENDING);
   const before = getRP();
-  setRP(before - lossFor(before));
+  setRP(before - leavePenalty(before));      // 閉じたり抜けたりしたら このまま 途中退室あつかい
   localStorage.setItem(PENDING, String(before));
 }
 
-/** 結果確定。outcome: 'win' | 'lose' | 'draw'。{ before, after, delta } を返す */
+/** 結果確定。outcome: 'win' | 'lose' | 'draw' | 'leave' (途中退室)。{ before, after, delta } を返す */
 export function finishRanked(outcome) {
   const p = localStorage.getItem(PENDING);
   if (p == null) return null;
   localStorage.removeItem(PENDING);
   const before = +p;
-  const after = Math.max(0, before + (outcome === 'win' ? DELTA : outcome === 'lose' ? -lossFor(before) : 0));
+  const d = outcome === 'win' ? DELTA : outcome === 'lose' ? -lossFor(before) : outcome === 'leave' ? -leavePenalty(before) : 0;
+  const after = Math.max(0, before + d);
   setRP(after);
   const title = unlockTitles(after);
   return { before, after, delta: after - before, title };
