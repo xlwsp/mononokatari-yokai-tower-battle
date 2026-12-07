@@ -57,7 +57,8 @@ function show(name) {
   screen = name;
   if (name === 'menu' || name === 'title') checkUpdate();
   if (name === 'menu') updateRankBadges();
-  bgm.play(name === 'game' ? 'battle' : 'title');
+  // 画面ごとの BGM: 最初の画面 / 相手さがし / 対戦 / それ以外 (メニュー・ランキング・遊び方 など)
+  bgm.play(name === 'game' ? 'battle' : name === 'title' || name === 'loading' ? 'title' : name === 'wait' ? 'wait' : 'menu');
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === 'scr-' + name));
   $('#hud').hidden = name !== 'game';
   $('#pause').hidden = true;

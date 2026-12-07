@@ -127,7 +127,8 @@ function found(big) {
 // ---------- BGM (音声ファイル) ----------
 // ブラウザは 画面を一度タップするまで 音を出せないので、want だけ覚えておいて unlock 後に鳴らす。
 // iPhone は <audio> の volume を変えられないので、WebAudio の gain を通して 音量・フェードを付ける
-const TRACKS = { title: 'assets/bgm/title.m4a', battle: 'assets/bgm/battle.m4a' };
+// ?v= は曲を差しかえたときに上げる (スマホに前の曲が残らないように)
+const TRACKS = { title: 'assets/bgm/title.m4a?v=2', menu: 'assets/bgm/menu.m4a?v=2', wait: 'assets/bgm/wait.m4a?v=2', battle: 'assets/bgm/battle.m4a' };
 const BGM_VOL = 0.55;
 let bgmEl = null, bgmWant = null, bgmUnlocked = false;
 
