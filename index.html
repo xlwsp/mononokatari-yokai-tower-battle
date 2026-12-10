@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&family=Zen+Maru+Gothic:wght@500;700&display=swap">
   <!-- stamp:start -->
   <script>
-  window.BUILD = '62cdaea2b7';
+  window.BUILD = 'dbeb47500d';
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(v => {
     if (v.b && v.b !== window.BUILD && !location.search.includes('b=' + v.b)) {
       const u = new URL(location.href); u.searchParams.set('b', v.b); location.replace(u);
@@ -29,8 +29,9 @@
     "./js/assets.js": "./js/assets.js?v=f2db8f56d4",
     "./js/board.js": "./js/board.js?v=ea8238f178",
     "./js/cpu.js": "./js/cpu.js?v=78f6ab1115",
+    "./js/dev.js": "./js/dev.js?v=e33f7272d5",
     "./js/game.js": "./js/game.js?v=77666c8092",
-    "./js/main.js": "./js/main.js?v=382a8d98e4",
+    "./js/main.js": "./js/main.js?v=050ad758da",
     "./js/net.js": "./js/net.js?v=fd82759a99",
     "./js/pieces-data.js": "./js/pieces-data.js?v=69df0ff16a",
     "./js/rank.js": "./js/rank.js?v=a09166bdbf",
@@ -286,6 +287,6 @@
 <script src="lib/matter.min.js"></script>
 <script src="lib/decomp.min.js"></script>
 <script src="lib/peerjs.min.js"></script>
-<script type="module" src="js/main.js?v=382a8d98e4"></script>
+<script type="module" src="js/main.js?v=050ad758da"></script>
 </body>
 </html>

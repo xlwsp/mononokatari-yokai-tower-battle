@@ -6,6 +6,7 @@ import { Match, VW, TURN_LIMIT, view } from './game.js';
 import { Net } from './net.js';
 import { sfx, unlockAudio, getVolume, setVolume, bgm } from './sound.js';
 import { publishMe, watchBoard, getMyId } from './board.js';
+import { setupDev } from './dev.js';
 import { getRP, rankOf, matchPlan, unlockTitles, getTitle, getTitles, setTitle, titleName, TITLES, beginRanked, finishRanked, makeBot, emblemSVG, stakesOf, lossFor, leavePenalty, DELTA } from './rank.js';
 
 const $ = (s) => document.querySelector(s);
@@ -938,3 +939,5 @@ setInterval(() => {
   show('title');
   requestAnimationFrame(frame);
 })();
+
+setupDev(); // 開発者モード（作った人のパソコンだけ。js/dev.js）
